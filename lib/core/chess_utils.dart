@@ -45,9 +45,13 @@ List<ReplayedMove> replaySan(
   return out;
 }
 
+/// Parses a UCI move, returning null for empty or malformed strings
+/// (Move.parse throws on strings shorter than 4 chars).
+Move? parseUci(String uci) => uci.length < 4 ? null : Move.parse(uci);
+
 /// Converts a UCI move to SAN in [pos], or returns the UCI string if illegal.
 String uciToSan(Position pos, String uci) {
-  final move = Move.parse(uci);
+  final move = parseUci(uci);
   if (move == null || !pos.isLegal(move)) return uci;
   return pos.makeSan(move).$2;
 }
@@ -57,7 +61,7 @@ List<String> uciLineToSan(Position pos, List<String> ucis, {int max = 8}) {
   final out = <String>[];
   var p = pos;
   for (final u in ucis.take(max)) {
-    final m = Move.parse(u);
+    final m = parseUci(u);
     if (m == null || !p.isLegal(m)) break;
     final (next, san) = p.makeSan(m);
     out.add(san);
@@ -71,6 +75,32 @@ List<String> uciLineToSan(Position pos, List<String> ucis, {int max = 8}) {
 List<String> sanTokensFromPgn(String pgn) {
   final game = PgnGame.parsePgn(pgn);
   return [for (final n in game.moves.mainline()) n.san];
+}
+
+/// Remaining clock (seconds) after each move, parsed from `[%clk h:mm:ss]`
+/// comments. Null entries where a move has no clock comment.
+List<double?> clocksFromPgn(String pgn) {
+  final game = PgnGame.parsePgn(pgn);
+  final re = RegExp(r'\[%clk\s+(\d+):(\d+):(\d+(?:\.\d+)?)\]');
+  return [
+    for (final n in game.moves.mainline())
+      () {
+        final m = re.firstMatch((n.comments ?? const []).join(' '));
+        if (m == null) return null;
+        return int.parse(m[1]!) * 3600 +
+            int.parse(m[2]!) * 60 +
+            double.parse(m[3]!);
+      }(),
+  ];
+}
+
+/// Parses a PGN TimeControl header like "180+2" → (180, 2). Daily games
+/// ("1/259200") and missing headers return null.
+({int base, int increment})? parseTimeControl(String? tc) {
+  if (tc == null) return null;
+  final m = RegExp(r'^(\d+)(?:\+(\d+))?$').firstMatch(tc.trim());
+  if (m == null) return null;
+  return (base: int.parse(m[1]!), increment: int.parse(m[2] ?? '0'));
 }
 
 /// Formats SANs as "1. e4 e5 2. Nf3".

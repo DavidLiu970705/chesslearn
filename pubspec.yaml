@@ -62,6 +62,20 @@ dev_dependencies:
 flutter:
   assets:
     - assets/openings/
+    - assets/puzzles/
+
+  fonts:
+    - family: Archivo
+      fonts:
+        - asset: assets/fonts/Archivo-Regular.ttf
+        - asset: assets/fonts/Archivo-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Archivo-ExtraBold.ttf
+          weight: 800
+    - family: ArchivoCondensed
+      fonts:
+        - asset: assets/fonts/ArchivoCondensed-ExtraBold.ttf
+          weight: 800
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

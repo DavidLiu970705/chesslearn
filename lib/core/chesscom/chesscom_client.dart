@@ -24,6 +24,9 @@ class ImportedGame {
     required this.endTime,
     required this.sans,
     this.analysis,
+    this.clocks = const [],
+    this.timeControl,
+    this.endReason,
   });
 
   final String id;
@@ -46,6 +49,33 @@ class ImportedGame {
   final List<String> sans;
   GameAnalysis? analysis;
 
+  /// Remaining seconds after each ply (empty if the PGN has no clocks).
+  final List<double?> clocks;
+
+  /// e.g. "180+2".
+  final String? timeControl;
+
+  /// How the game ended, chess.com code of the losing side or the draw:
+  /// checkmated, resigned, timeout, abandoned, agreed, repetition, ...
+  final String? endReason;
+
+  /// Seconds the player spent on each ply (null where unknown).
+  List<double?> get timeSpent {
+    final tc = parseTimeControl(timeControl);
+    if (clocks.isEmpty || tc == null) return const [];
+    return [
+      for (var i = 0; i < clocks.length; i++)
+        () {
+          final now = clocks[i];
+          final prev = i >= 2 ? clocks[i - 2] : tc.base.toDouble();
+          if (now == null || prev == null) return null;
+          return (prev - now + (i >= 2 ? tc.increment : 0))
+              .clamp(0, 1e9)
+              .toDouble();
+        }(),
+    ];
+  }
+
   String get opponent => userColor == Side.white ? black : white;
   int? get userElo => userColor == Side.white ? whiteElo : blackElo;
   int? get opponentElo => userColor == Side.white ? blackElo : whiteElo;
@@ -64,6 +94,9 @@ class ImportedGame {
     'end': endTime.millisecondsSinceEpoch,
     'sans': sans,
     'analysis': analysis?.toJson(),
+    if (clocks.isNotEmpty) 'clk': clocks,
+    'tcs': ?timeControl,
+    'er': ?endReason,
   };
 
   factory ImportedGame.fromJson(Map<String, dynamic> j) => ImportedGame(
@@ -82,6 +115,11 @@ class ImportedGame {
     analysis: j['analysis'] == null
         ? null
         : GameAnalysis.fromJson(j['analysis'] as Map<String, dynamic>),
+    clocks: [
+      for (final c in (j['clk'] as List? ?? const [])) (c as num?)?.toDouble(),
+    ],
+    timeControl: j['tcs'] as String?,
+    endReason: j['er'] as String?,
   );
 }
 
@@ -127,6 +165,11 @@ ImportedGame? parseChessComGame(Map<String, dynamic> g, String username) {
       ((g['end_time'] ?? 0) as int) * 1000,
     ),
     sans: sans,
+    clocks: clocksFromPgn(pgn),
+    timeControl: g['time_control'] as String?,
+    endReason: (me['result'] as String) == 'win'
+        ? (userIsWhite ? b : w)['result'] as String
+        : me['result'] as String,
   );
 }
 

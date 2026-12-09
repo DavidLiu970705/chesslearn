@@ -8,6 +8,7 @@ import '../../app_state.dart';
 import '../../core/chess_utils.dart';
 import '../../core/openings/repertoire.dart';
 import '../analysis/analysis_page.dart';
+import '../../ui/layout.dart';
 import '../board/board_view.dart';
 
 /// Spaced-repetition drill: the app plays the opponent, you play your moves.

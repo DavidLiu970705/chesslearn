@@ -2,6 +2,8 @@ import 'package:chessground/chessground.dart';
 import 'package:dartchess/dartchess.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../ui/theme.dart';
+
 /// Board that shows [position] and reports legal moves through [onMove].
 /// The parent owns the game logic; this widget only renders and collects input.
 class BoardView extends StatefulWidget {
@@ -94,10 +96,7 @@ class _BoardViewState extends State<BoardView> {
           controller: _controller,
           orientation: widget.orientation,
           shapes: widget.shapes,
-          settings: const ChessboardSettings(
-            enablePremoves: false,
-            colorScheme: ChessboardColorScheme.blue,
-          ),
+          settings: _settings,
           onMove: (move, {viaDragAndDrop}) => widget.onMove?.call(move),
         );
       },
@@ -105,8 +104,14 @@ class _BoardViewState extends State<BoardView> {
   }
 }
 
+final _settings = ChessboardSettings(
+  enablePremoves: false,
+  colorScheme: boardColors,
+  borderRadius: const BorderRadius.all(Radius.circular(6)),
+);
+
 /// Arrow helper for engine best moves.
-Shape bestMoveArrow(String uci, {Color color = const Color(0xAA15781B)}) {
+Shape bestMoveArrow(String uci, {Color color = const Color(0xC0D2A84E)}) {
   final m = Move.parse(uci);
   if (m is NormalMove) return Arrow(color: color, orig: m.from, dest: m.to);
   return Circle(color: color, orig: Square.e4);

@@ -12,6 +12,7 @@ void main() {
       'url': 'https://www.chess.com/game/live/1',
       'pgn': pgn,
       'time_class': 'blitz',
+      'time_control': '180+2',
       'end_time': 1700000000,
       'rules': 'chess',
       'white': {'username': 'Alice', 'rating': 1500, 'result': 'checkmated'},
@@ -21,7 +22,12 @@ void main() {
     expect(g.result, GameResult.win);
     expect(g.sans, ['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', 'Nf6', 'Qxf7#']);
     expect(g.userElo, 1480);
-    expect(ImportedGame.fromJson(g.toJson()).sans.length, 7);
+    final back = ImportedGame.fromJson(g.toJson());
+    expect(back.sans.length, 7);
+    // Clock, time control and end reason survive a save/load.
+    expect(back.timeControl, '180+2');
+    expect(back.endReason, 'checkmated');
+    expect(back.clocks.take(2), [179.9, 179.0]);
   });
 
   test('skips variants and maps draws', () {

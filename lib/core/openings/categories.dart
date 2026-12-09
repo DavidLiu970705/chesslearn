@@ -5,27 +5,31 @@
 /// starting point; users can add their own tags to any line in their repertoire.
 enum OpeningCategory {
   // By first move
-  kingsPawn('1.e4 王兵開局', '第一步 e4', CategoryGroup.firstMove),
-  queensPawn('1.d4 后兵開局', '第一步 d4', CategoryGroup.firstMove),
-  english('1.c4 英國式', '第一步 c4', CategoryGroup.firstMove),
-  reti('1.Nf3 列蒂系', '第一步 Nf3', CategoryGroup.firstMove),
-  otherFirst('其他第一步', 'b3、g3、f4 等', CategoryGroup.firstMove),
+  kingsPawn("King's Pawn (1.e4)", '第一步 e4', CategoryGroup.firstMove),
+  queensPawn("Queen's Pawn (1.d4)", '第一步 d4', CategoryGroup.firstMove),
+  english('English (1.c4)', '第一步 c4', CategoryGroup.firstMove),
+  reti('Réti (1.Nf3)', '第一步 Nf3', CategoryGroup.firstMove),
+  otherFirst('Other first moves', 'b3、g3、f4 等', CategoryGroup.firstMove),
 
   // By symmetry
   symmetrical(
-    '對稱局面',
+    'Symmetrical',
     '黑方照抄白方：1.e4 e5、1.d4 d5、1.c4 c5',
     CategoryGroup.structure,
   ),
-  asymmetrical('非對稱局面', '黑方用不同兵回應，局面失衡、雙方各有目標', CategoryGroup.structure),
+  asymmetrical('Asymmetrical', '黑方用不同兵回應，局面失衡、雙方各有目標', CategoryGroup.structure),
 
   // By plan / goal
-  classicalCenter('古典中心控制', '直接用兵佔領中心', CategoryGroup.goal),
-  hypermodern('超現代（遠程控制中心）', '先讓對方佔中心，再用側翼象與兵攻擊它', CategoryGroup.goal),
-  pawnWall('兵牆／系統型', '固定兵型、走法套路化，例如倫敦、石牆、王翼印度攻擊', CategoryGroup.goal),
-  gambit('棄兵（Gambit）', '犧牲兵換取發展速度或攻勢', CategoryGroup.goal),
-  solid('穩健防守', '結構紮實、不易速敗', CategoryGroup.goal),
-  sharp('尖銳對攻', '雙方易形成異側易位、互相進攻', CategoryGroup.goal);
+  classicalCenter('Classical centre', '直接用兵佔領中心', CategoryGroup.goal),
+  hypermodern('Hypermodern', '先讓對方佔中心，再用側翼象與兵攻擊它', CategoryGroup.goal),
+  pawnWall(
+    'Systems & pawn walls',
+    '固定兵型、走法套路化，例如倫敦、石牆、王翼印度攻擊',
+    CategoryGroup.goal,
+  ),
+  gambit('Gambits', '犧牲兵換取發展速度或攻勢', CategoryGroup.goal),
+  solid('Solid', '結構紮實、不易速敗', CategoryGroup.goal),
+  sharp('Sharp', '雙方易形成異側易位、互相進攻', CategoryGroup.goal);
 
   const OpeningCategory(this.label, this.description, this.group);
 
@@ -35,9 +39,9 @@ enum OpeningCategory {
 }
 
 enum CategoryGroup {
-  firstMove('依第一步'),
-  structure('依對稱性'),
-  goal('依目的');
+  firstMove('First move'),
+  structure('Symmetry'),
+  goal('Plan');
 
   const CategoryGroup(this.label);
   final String label;

@@ -1,204 +1,414 @@
+import 'package:dartchess/dartchess.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app_state.dart';
 import '../../core/chess_utils.dart';
-import '../../core/openings/categories.dart';
-import '../../core/openings/eco_db.dart';
+import '../../core/openings/courses.dart';
 import '../../core/openings/opening_tree.dart';
 import '../../core/openings/repertoire.dart';
+import '../../ui/branch_tree.dart';
+import '../../ui/theme.dart';
+import '../../ui/widgets.dart';
 import 'drill_page.dart';
-import 'explorer_page.dart';
-import 'tree_view.dart';
+import 'opening_tree_screen.dart';
 
+/// Openings section: courses, the full explorer tree, your repertoire and
+/// your own results.
 class OpeningsPage extends StatelessWidget {
   const OpeningsPage({super.key});
 
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('開局'),
-          actions: [
-            IconButton(
-              tooltip: '從頭探索開局樹',
-              icon: const Icon(Icons.account_tree_outlined),
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const OpeningExplorerPage(),
-                ),
-              ),
-            ),
-          ],
           bottom: const TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            indicatorColor: Palette.opening,
             tabs: [
-              Tab(text: '開局庫'),
-              Tab(text: '我的課程'),
-              Tab(text: '我的開局統計'),
+              Tab(text: '課程'),
+              Tab(text: '開局樹'),
+              Tab(text: '我的開局庫'),
+              Tab(text: '我的實戰'),
             ],
           ),
         ),
         body: const TabBarView(
-          children: [_LibraryTab(), _RepertoireTab(), _PersonalTab()],
+          physics:
+              NeverScrollableScrollPhysics(), // the tree needs drag gestures
+          children: [
+            _CoursesTab(),
+            _ExplorerTab(),
+            _RepertoireTab(),
+            _PersonalTab(),
+          ],
         ),
       ),
     );
   }
 }
 
-// ---------------------------------------------------------------- Library
+// ---------------------------------------------------------------- Courses
 
-class _LibraryTab extends StatefulWidget {
-  const _LibraryTab();
+class _CoursesTab extends StatefulWidget {
+  const _CoursesTab();
   @override
-  State<_LibraryTab> createState() => _LibraryTabState();
+  State<_CoursesTab> createState() => _CoursesTabState();
 }
 
-class _LibraryTabState extends State<_LibraryTab> {
-  final _selected = <OpeningCategory>{};
-  String _query = '';
+class _CoursesTabState extends State<_CoursesTab> {
+  CourseGroup? _group;
+  CourseLevel? _level;
+  final _styles = <CourseStyle>{};
 
   @override
   Widget build(BuildContext context) {
-    final eco = context.watch<AppState>().eco;
-    if (eco == null) return const Center(child: CircularProgressIndicator());
-
-    var entries = eco.entries;
-    if (_query.isNotEmpty) entries = eco.search(_query);
-    if (_selected.isNotEmpty) {
-      entries = [
-        for (final e in entries)
-          if (_selected.every(e.categories.contains)) e,
-      ];
-    }
-    // Group by family, keep the shortest line of each family as its entry point.
-    final families = <String, List<OpeningEntry>>{};
-    for (final e in entries) {
-      families.putIfAbsent(e.family, () => []).add(e);
-    }
-    final names = families.keys.toList()..sort();
-
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-          child: TextField(
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              hintText: '搜尋開局名稱或 ECO（例如 Sicilian、C50）',
-              isDense: true,
-              border: OutlineInputBorder(),
+    final app = context.watch<AppState>();
+    final list = [
+      for (final c in courses)
+        if ((_group == null || c.group == _group) &&
+            (_level == null || c.level == _level) &&
+            _styles.every(c.styles.contains))
+          c,
+    ];
+    Widget chips<T>(
+      List<T> values,
+      String Function(T) label,
+      bool Function(T) sel,
+      void Function(T) tap,
+    ) => SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final v in values)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: FilterChip(
+                label: Text(label(v)),
+                selected: sel(v),
+                onSelected: (_) => tap(v),
+              ),
             ),
-            onChanged: (v) => setState(() => _query = v.trim()),
+        ],
+      ),
+    );
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+      children: [
+        chips<CourseGroup>(
+          CourseGroup.values,
+          (g) => g.label,
+          (g) => _group == g,
+          (g) => setState(() => _group = _group == g ? null : g),
+        ),
+        const SizedBox(height: 8),
+        chips<CourseLevel>(
+          CourseLevel.values,
+          (l) => '${l.label}  ${l.eloRange}',
+          (l) => _level == l,
+          (l) => setState(() => _level = _level == l ? null : l),
+        ),
+        const SizedBox(height: 8),
+        chips<CourseStyle>(
+          CourseStyle.values,
+          (s) => s.label,
+          _styles.contains,
+          (s) => setState(
+            () => _styles.contains(s) ? _styles.remove(s) : _styles.add(s),
           ),
         ),
-        SizedBox(
-          height: 132,
-          child: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            children: [
-              for (final g in CategoryGroup.values)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 64,
-                          child: Text(
-                            g.label,
-                            style: Theme.of(context).textTheme.labelSmall,
+        const SizedBox(height: 20),
+        if (list.isEmpty) const EmptyHint(text: '沒有符合條件的課程，試著取消一些篩選'),
+        for (final g in CourseGroup.values)
+          if (list.any((c) => c.group == g)) ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12, top: 8),
+              child: Text(
+                g.label,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            Wrap(
+              spacing: 14,
+              runSpacing: 14,
+              children: [
+                for (final c in list.where((c) => c.group == g))
+                  _CourseCard(course: c, progress: app.courseProgress(c)),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
+      ],
+    );
+  }
+}
+
+class _CourseCard extends StatelessWidget {
+  const _CourseCard({required this.course, required this.progress});
+  final OpeningCourse course;
+  final ({int learned, int total}) progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final moves = replaySan(course.root);
+    final pos = moves.isEmpty ? Chess.initial : moves.last.after;
+    final color = familyColor(course.name.split(':').first);
+    return SizedBox(
+      width: 300,
+      child: Material(
+        color: Palette.slate,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => CoursePage(course: course)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    MiniBoard(
+                      fen: pos.fen,
+                      size: 96,
+                      orientation: course.side,
+                      lastMove: moves.isEmpty
+                          ? null
+                          : Move.parse(moves.last.uci),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            course.name,
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(color: color),
                           ),
-                        ),
-                        for (final c in OpeningCategory.values.where(
-                          (c) => c.group == g,
-                        ))
-                          Padding(
-                            padding: const EdgeInsets.only(right: 4),
-                            child: Tooltip(
-                              message: c.description,
-                              child: FilterChip(
-                                visualDensity: VisualDensity.compact,
-                                label: Text(c.label),
-                                selected: _selected.contains(c),
-                                onSelected: (v) => setState(
-                                  () => v
-                                      ? _selected.add(c)
-                                      : _selected.remove(c),
-                                ),
-                              ),
+                          const SizedBox(height: 4),
+                          Text(
+                            formatLine(course.root),
+                            style: const TextStyle(
+                              color: Palette.muted,
+                              fontSize: 12,
                             ),
                           ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(
-            children: [
-              Text(
-                '${names.length} 個開局家族、${entries.length} 條變化',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const Spacer(),
-              Text(
-                '資料：lichess-org/chess-openings (CC0)',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: ListView.builder(
-            itemCount: names.length,
-            itemBuilder: (context, i) {
-              final list = families[names[i]]!
-                ..sort((a, b) => a.sans.length.compareTo(b.sans.length));
-              final root = list.first;
-              return ExpansionTile(
-                title: Text(names[i]),
-                subtitle: Text(
-                  '${root.eco} · ${formatLine(root.sans)} · ${list.length} 條變化',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                children: [
-                  for (final e in list.take(60))
-                    ListTile(
-                      dense: true,
-                      title: Text(
-                        e.name.contains(':')
-                            ? e.name.split(':').skip(1).join(':').trim()
-                            : e.name,
-                      ),
-                      subtitle: Text(
-                        '${e.eco} · ${e.line}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => OpeningExplorerPage(
-                            initialSans: e.sans,
-                            title: e.name,
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 4,
+                            runSpacing: 4,
+                            children: [
+                              Tag(course.level.label, color: Palette.ivory),
+                              for (final s in course.styles)
+                                Tag(s.label, color: color),
+                            ],
                           ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  course.summary,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(height: 1.4),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: LinearProgressIndicator(
+                          value: progress.total == 0
+                              ? 0
+                              : progress.learned / progress.total,
+                          minHeight: 6,
+                          backgroundColor: Palette.raised,
+                          color: color,
                         ),
                       ),
                     ),
-                  if (list.length > 60)
-                    const ListTile(dense: true, title: Text('…更多變化請用開局樹瀏覽')),
-                ],
-              );
-            },
+                    const SizedBox(width: 10),
+                    Text(
+                      '${progress.learned}/${progress.total}',
+                      style: const TextStyle(
+                        color: Palette.muted,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// One course: its variation tree, with a button to add every line to the
+/// repertoire and start spaced-repetition drills.
+class CoursePage extends StatelessWidget {
+  const CoursePage({super.key, required this.course});
+  final OpeningCourse course;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final eco = app.eco;
+    final lines = eco == null ? const [] : course.lines(eco);
+    final tree = buildTree([
+      for (final e in lines)
+        (
+          sans: e.sans.take(course.maxPlies).toList(),
+          result: null,
+          label: e.name,
+        ),
+    ], maxDepth: course.maxPlies);
+    final mine = app.repertoire
+        .where((l) => l.tags.contains(course.name))
+        .toList();
+    final due = mine.where((l) => l.isDue(DateTime.now())).toList();
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(course.name),
+        actions: [
+          if (mine.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: FilledButton.icon(
+                onPressed: eco == null
+                    ? null
+                    : () async {
+                        final n = await app.enrolCourse(course);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('已加入 $n 條變化，可以開始練習了')),
+                          );
+                        }
+                      },
+                icon: const Icon(Icons.school_outlined, size: 18),
+                label: const Text('開始學這門課'),
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: FilledButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => DrillPage(lines: due.isEmpty ? mine : due),
+                  ),
+                ),
+                icon: const Icon(Icons.play_arrow, size: 18),
+                label: Text(due.isEmpty ? '自由練習' : '複習 ${due.length} 條'),
+              ),
+            ),
+        ],
+      ),
+      body: eco == null
+          ? const Center(child: CircularProgressIndicator())
+          : OpeningTreeScreen(
+              root: tree,
+              initialPath: course.root,
+              orientation: course.side,
+              expandDepth: 1,
+              courseTag: course.name,
+              sidebarTop: (_) => Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  course.summary,
+                  style: const TextStyle(color: Palette.muted, height: 1.5),
+                ),
+              ),
+            ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- Explorer
+
+class _ExplorerTab extends StatelessWidget {
+  const _ExplorerTab();
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final tree = app.ecoTree;
+    if (tree == null) return const Center(child: CircularProgressIndicator());
+    return OpeningTreeScreen(
+      root: tree,
+      expandDepth: 2,
+      sidebarTop: (jump) => _OpeningChips(onJump: jump),
+    );
+  }
+}
+
+/// Quick jumps to well-known openings, grouped by first move.
+class _OpeningChips extends StatelessWidget {
+  const _OpeningChips({required this.onJump});
+  final void Function(List<String>) onJump;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget group(String title, CourseGroup g, {bool white = false}) {
+      final list = courses.where(
+        (c) => white ? c.group == CourseGroup.white : c.group == g,
+      );
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(color: Palette.muted, fontSize: 12),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final c in list)
+                  ActionChip(
+                    visualDensity: VisualDensity.compact,
+                    avatar: CircleAvatar(
+                      backgroundColor: familyColor(c.name.split(':').first),
+                      radius: 5,
+                    ),
+                    label: Text(
+                      c.name.replaceFirst('Sicilian Defense: ', 'Sicilian '),
+                    ),
+                    onPressed: () => onJump(c.root),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        group('White', CourseGroup.white, white: true),
+        group('vs 1.e4', CourseGroup.blackVsE4),
+        group('vs 1.d4', CourseGroup.blackVsD4),
+        const Divider(),
+        const SizedBox(height: 12),
       ],
     );
   }
@@ -214,7 +424,7 @@ class _RepertoireTab extends StatefulWidget {
 
 class _RepertoireTabState extends State<_RepertoireTab> {
   String? _tag;
-  bool _treeMode = false;
+  Side _side = Side.white;
 
   @override
   Widget build(BuildContext context) {
@@ -222,68 +432,48 @@ class _RepertoireTabState extends State<_RepertoireTab> {
     final now = DateTime.now();
     final lines = [
       for (final l in app.repertoire)
-        if (_tag == null || l.tags.contains(_tag)) l,
+        if (l.side == _side && (_tag == null || l.tags.contains(_tag))) l,
     ];
     final due = lines.where((l) => l.isDue(now)).toList();
 
     if (app.repertoire.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('還沒有自己的開局課程', style: TextStyle(fontSize: 18)),
-              const SizedBox(height: 8),
-              const Text(
-                '在開局庫或開局樹裡按書籤圖示，就能把變化加進來；\n'
-                '也可以自己在棋盤上走出自創開局或棄兵，加上標籤組成課程。',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const OpeningExplorerPage(title: '建立自創開局'),
-                  ),
-                ),
-                icon: const Icon(Icons.add),
-                label: const Text('新增一條變化'),
-              ),
-            ],
-          ),
-        ),
+      return const EmptyHint(
+        icon: Icons.bookmark_border,
+        text:
+            '還沒有自己的開局庫。\n到「課程」按「開始學這門課」，或在開局樹上把變化加進來；\n自創的開局和棄兵也可以在開局樹上直接走出來存。',
       );
     }
 
+    final tree = buildTree([
+      for (final l in lines) (sans: l.sans, result: null, label: l.name),
+    ]);
     return Column(
       children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: Row(
-            children: [
-              ChoiceChip(
-                label: const Text('全部'),
-                selected: _tag == null,
-                onSelected: (_) => setState(() => _tag = null),
-              ),
-              for (final t in app.allTags)
-                Padding(
-                  padding: const EdgeInsets.only(left: 4),
-                  child: ChoiceChip(
-                    label: Text(t),
-                    selected: _tag == t,
-                    onSelected: (_) => setState(() => _tag = t),
-                  ),
-                ),
-            ],
-          ),
-        ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              SegmentedButton<Side>(
+                segments: const [
+                  ButtonSegment(value: Side.white, label: Text('White')),
+                  ButtonSegment(value: Side.black, label: Text('Black')),
+                ],
+                selected: {_side},
+                onSelectionChanged: (s) => setState(() => _side = s.first),
+              ),
+              DropdownButton<String?>(
+                value: _tag,
+                hint: const Text('全部課程'),
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('全部課程')),
+                  for (final t in app.allTags)
+                    DropdownMenuItem(value: t, child: Text(t)),
+                ],
+                onChanged: (v) => setState(() => _tag = v),
+              ),
               FilledButton.icon(
                 onPressed: due.isEmpty
                     ? null
@@ -292,10 +482,9 @@ class _RepertoireTabState extends State<_RepertoireTab> {
                           builder: (_) => DrillPage(lines: due),
                         ),
                       ),
-                icon: const Icon(Icons.school),
+                icon: const Icon(Icons.school, size: 18),
                 label: Text('複習到期 ${due.length} 條'),
               ),
-              const SizedBox(width: 8),
               OutlinedButton(
                 onPressed: lines.isEmpty
                     ? null
@@ -304,90 +493,31 @@ class _RepertoireTabState extends State<_RepertoireTab> {
                           builder: (_) => DrillPage(lines: lines),
                         ),
                       ),
-                child: const Text('全部練習'),
-              ),
-              const Spacer(),
-              IconButton(
-                tooltip: _treeMode ? '清單' : '樹狀圖',
-                icon: Icon(_treeMode ? Icons.list : Icons.account_tree),
-                onPressed: () => setState(() => _treeMode = !_treeMode),
-              ),
-              IconButton(
-                tooltip: '新增變化',
-                icon: const Icon(Icons.add),
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const OpeningExplorerPage(title: '建立自創開局'),
-                  ),
-                ),
+                child: Text('全部練習（${lines.length}）'),
               ),
             ],
           ),
         ),
         Expanded(
-          child: _treeMode
-              ? OpeningTreeView(
-                  root: buildTree([
-                    for (final l in lines)
-                      (sans: l.sans, result: null, label: l.name),
-                  ]),
-                  initiallyExpandedDepth: 6,
-                  onSelect: (n) => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => OpeningExplorerPage(initialSans: n.path),
-                    ),
-                  ),
-                )
-              : ListView(children: [for (final l in lines) _LineTile(line: l)]),
+          child: lines.isEmpty
+              ? const EmptyHint(text: '這一方還沒有變化')
+              : OpeningTreeScreen(
+                  key: ValueKey('$_side|$_tag|${lines.length}'),
+                  root: tree,
+                  orientation: _side,
+                  expandDepth: 8,
+                  badgeOf: (n) {
+                    final ls = lines.where(
+                      (l) =>
+                          l.sans.length == n.depth && n.labels.contains(l.name),
+                    );
+                    if (ls.isEmpty) return null;
+                    final l = ls.first;
+                    return l.reps == 0 ? 'new' : '${l.intervalDays.round()}d';
+                  },
+                ),
         ),
       ],
-    );
-  }
-}
-
-class _LineTile extends StatelessWidget {
-  const _LineTile({required this.line});
-  final RepertoireLine line;
-
-  @override
-  Widget build(BuildContext context) {
-    final app = context.read<AppState>();
-    final dueIn = line.due.difference(DateTime.now());
-    return ListTile(
-      leading: Icon(
-        line.isCustom ? Icons.auto_awesome : Icons.bookmark,
-        color: line.side.name == 'white' ? Colors.grey : Colors.black,
-      ),
-      title: Text(line.name),
-      subtitle: Text(
-        '${formatLine(line.sans)}\n'
-        '${line.tags.join('、')}${line.tags.isEmpty ? '' : ' · '}'
-        '${dueIn.isNegative ? '待複習' : '${dueIn.inDays} 天後複習'}',
-        maxLines: 3,
-        overflow: TextOverflow.ellipsis,
-      ),
-      isThreeLine: true,
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) =>
-              OpeningExplorerPage(initialSans: line.sans, title: line.name),
-        ),
-      ),
-      trailing: PopupMenuButton<String>(
-        onSelected: (v) {
-          if (v == 'drill') {
-            Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => DrillPage(lines: [line])),
-            );
-          } else if (v == 'delete') {
-            app.deleteLine(line.id);
-          }
-        },
-        itemBuilder: (_) => const [
-          PopupMenuItem(value: 'drill', child: Text('練習這條')),
-          PopupMenuItem(value: 'delete', child: Text('刪除')),
-        ],
-      ),
     );
   }
 }
@@ -407,47 +537,57 @@ class _PersonalTabState extends State<_PersonalTab> {
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     if (app.games.isEmpty) {
-      return const Center(child: Text('先到「對局」匯入 chess.com 對局，這裡就會出現你的開局樹與勝率'));
+      return const EmptyHint(
+        icon: Icons.history,
+        text: '先到「對局」匯入 chess.com 對局，\n這裡會長出你自己的開局樹，每個分支顯示盤數和勝率',
+      );
     }
     final tree = app.personalTree(asWhite: _white);
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.all(8),
-          child: SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(value: true, label: Text('我執白')),
-              ButtonSegment(value: false, label: Text('我執黑')),
-            ],
-            selected: {_white},
-            onSelectionChanged: (s) => setState(() => _white = s.first),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: Row(
             children: [
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: true, label: Text('As White')),
+                  ButtonSegment(value: false, label: Text('As Black')),
+                ],
+                selected: {_white},
+                onSelectionChanged: (s) => setState(() => _white = s.first),
+              ),
+              const SizedBox(width: 16),
               Text(
                 '${tree.games} 盤 · 得分率 ${(tree.score * 100).toStringAsFixed(0)}%',
+                style: const TextStyle(color: Palette.muted),
               ),
               const Spacer(),
-              const Text('綠＝勝 灰＝和 紅＝負', style: TextStyle(fontSize: 12)),
+              const Text(
+                '節點顏色：綠＝得分高，紅＝得分低',
+                style: TextStyle(color: Palette.muted, fontSize: 12),
+              ),
             ],
           ),
         ),
         Expanded(
-          child: OpeningTreeView(
+          child: OpeningTreeScreen(
             key: ValueKey(_white),
             root: tree,
-            initiallyExpandedDepth: 3,
-            onSelect: (n) => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => OpeningExplorerPage(initialSans: n.path),
-              ),
-            ),
+            orientation: _white ? Side.white : Side.black,
+            expandDepth: 3,
+            colorOf: (n) => n.games == 0
+                ? Palette.muted
+                : Color.lerp(Palette.loss, Palette.win, n.score)!,
+            badgeOf: (n) => n.parent == null ? null : '${n.games}',
           ),
         ),
       ],
     );
   }
+}
+
+extension on RepertoireLine {
+  // ignore: unused_element
+  bool get learned => reps > 0;
 }

@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:dartchess/dartchess.dart';
+
 /// Formulas published by Lichess (https://lichess.org/page/accuracy).
 
 /// Winning chance in percent (0..100) for White, given a centipawn eval.
@@ -27,32 +29,149 @@ double gameAccuracy(List<double> moveAccuracies) {
   return (arith + harm) / 2;
 }
 
-enum MoveClass { best, good, inaccuracy, mistake, blunder }
+/// Rough playing-strength estimate for one side of one game, from its average
+/// centipawn loss. It is a ballpark figure for trends, not a rating.
+int estimateGameRating(double acpl) =>
+    (3100 * math.exp(-0.01 * acpl)).clamp(200, 3200).round();
 
-extension MoveClassLabel on MoveClass {
-  String get label => switch (this) {
-    MoveClass.best => '最佳',
-    MoveClass.good => '良好',
-    MoveClass.inaccuracy => '不精確',
-    MoveClass.mistake => '錯誤',
-    MoveClass.blunder => '漏著',
-  };
+/// Move quality labels, from best to worst. Names stay in English, matching
+/// the vocabulary players already know.
+enum MoveClass {
+  brilliant('Brilliant', '!!'),
+  great('Great', '!'),
+  best('Best', '★'),
+  excellent('Excellent', ''),
+  good('Good', ''),
+  book('Book', ''),
+  forced('Forced', ''),
+  inaccuracy('Inaccuracy', '?!'),
+  mistake('Mistake', '?'),
+  miss('Miss', '×'),
+  blunder('Blunder', '??');
 
-  String get glyph => switch (this) {
-    MoveClass.best || MoveClass.good => '',
-    MoveClass.inaccuracy => '?!',
-    MoveClass.mistake => '?',
-    MoveClass.blunder => '??',
-  };
+  const MoveClass(this.label, this.glyph);
+  final String label;
+  final String glyph;
+
+  bool get isError =>
+      this == inaccuracy || this == mistake || this == miss || this == blunder;
+  bool get isSerious => this == mistake || this == miss || this == blunder;
+  bool get isHighlight => this == brilliant || this == great;
 }
 
-/// Classifies a move by how much winning chance (percentage points) the mover
-/// lost. Thresholds match Lichess (0.1 / 0.2 / 0.3 on its -1..1 scale).
+/// Everything [classifyMove] needs to know about one move.
+class MoveContext {
+  const MoveContext({
+    required this.winBefore,
+    required this.winAfter,
+    required this.wasBest,
+    this.secondBestWin,
+    this.isBook = false,
+    this.isForced = false,
+    this.isSacrifice = false,
+    this.opponentJustErred = false,
+  });
+
+  /// Mover's winning chances (0..100) before and after the move.
+  final double winBefore;
+  final double winAfter;
+
+  /// The engine's first choice was played.
+  final bool wasBest;
+
+  /// Mover's winning chances after the engine's second-best move, if known.
+  final double? secondBestWin;
+  final bool isBook;
+  final bool isForced;
+
+  /// The move gives up material that the engine's main line does not win back.
+  final bool isSacrifice;
+
+  /// The opponent's previous move was a mistake or blunder.
+  final bool opponentJustErred;
+}
+
+/// Thresholds follow the expected-points bands chess.com documents
+/// (0.02 / 0.05 / 0.10 / 0.20), expressed in win-percentage points. Brilliant,
+/// Great and Miss use the same published descriptions, implemented as
+/// heuristics.
+MoveClass classifyMove(MoveContext m) {
+  if (m.isForced) return MoveClass.forced;
+  if (m.isBook) return MoveClass.book;
+  final loss = math.max(0.0, m.winBefore - m.winAfter);
+  final nearBest = m.wasBest || loss < 2;
+
+  if (nearBest && m.isSacrifice && m.winAfter >= 50 && m.winBefore < 90) {
+    return MoveClass.brilliant;
+  }
+  if (m.wasBest &&
+      m.secondBestWin != null &&
+      m.winBefore - m.secondBestWin! >= 20 &&
+      m.winBefore < 90 &&
+      m.winAfter >= 40) {
+    return MoveClass.great;
+  }
+  if (m.wasBest) return MoveClass.best;
+  if (loss < 2) return MoveClass.excellent;
+  if (loss < 5) return MoveClass.good;
+  if (m.opponentJustErred && loss >= 10 && m.winAfter < 65) {
+    return MoveClass.miss;
+  }
+  if (loss < 10) return MoveClass.inaccuracy;
+  if (loss < 20) return MoveClass.mistake;
+  return MoveClass.blunder;
+}
+
+/// Back-compatible wrapper used by older code and tests.
 MoveClass classify(double winBefore, double winAfter, {required bool wasBest}) {
-  if (wasBest) return MoveClass.best;
-  final drop = winBefore - winAfter;
-  if (drop >= 15) return MoveClass.blunder;
-  if (drop >= 10) return MoveClass.mistake;
-  if (drop >= 5) return MoveClass.inaccuracy;
-  return MoveClass.good;
+  return classifyMove(
+    MoveContext(winBefore: winBefore, winAfter: winAfter, wasBest: wasBest),
+  );
+}
+
+const _values = {
+  Role.pawn: 1,
+  Role.knight: 3,
+  Role.bishop: 3,
+  Role.rook: 5,
+  Role.queen: 9,
+  Role.king: 0,
+};
+
+/// Material balance (White minus Black) in pawns.
+int materialBalance(Board b) {
+  var total = 0;
+  for (final (_, piece) in b.pieces) {
+    final v = _values[piece.role]!;
+    total += piece.color == Side.white ? v : -v;
+  }
+  return total;
+}
+
+/// True when, along the engine's main line after the move, the mover ends up
+/// at least [threshold] points of material down compared to before the move.
+bool isSacrifice({
+  required Position before,
+  required Position after,
+  required List<String> pvAfter,
+  int threshold = 2,
+  int plies = 4,
+}) {
+  final mover = before.turn;
+  int moverMaterial(Position p) => mover == Side.white
+      ? materialBalance(p.board)
+      : -materialBalance(p.board);
+  final start = moverMaterial(before);
+  var p = after;
+  var worst = moverMaterial(p);
+  for (final u in pvAfter.take(plies)) {
+    if (u.length < 4) break;
+    final m = Move.parse(u);
+    if (m == null || !p.isLegal(m)) break;
+    p = p.play(m);
+    final v = moverMaterial(p);
+    if (v < worst) worst = v;
+  }
+  // Must still be down at the end of the line, not just mid-exchange.
+  return start - moverMaterial(p) >= threshold && start - worst >= threshold;
 }

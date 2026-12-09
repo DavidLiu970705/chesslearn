@@ -103,6 +103,9 @@ class SideSummary {
   }
 
   int count(MoveClass c) => moves.where((m) => m.classification == c).length;
+
+  /// Ballpark strength shown in this game (see [estimateGameRating]).
+  int get estimatedRating => estimateGameRating(acpl);
 }
 
 class GameAnalysis {
@@ -145,10 +148,13 @@ EngineScore? terminalScore(Position pos) {
 
 /// Runs the engine over every position of a game.
 class GameAnalyzer {
-  GameAnalyzer(this.engine, {this.depth = 12});
+  GameAnalyzer(this.engine, {this.depth = 12, this.isBook});
 
   final ChessEngine engine;
   final int depth;
+
+  /// Whether a position is a known opening position (for "Book" moves).
+  final bool Function(Position)? isBook;
 
   Future<GameAnalysis> analyse(
     List<ReplayedMove> moves, {
@@ -156,7 +162,7 @@ class GameAnalyzer {
   }) async {
     if (moves.isEmpty) return GameAnalysis(moves: const [], depth: depth);
 
-    // Evaluate positions 0..n (n+1 positions).
+    // Evaluate positions 0..n (n+1 positions), two best lines each.
     final positions = [moves.first.before, for (final m in moves) m.after];
     final evals = <EngineEval?>[];
     final scores = <EngineScore>[];
@@ -167,7 +173,7 @@ class GameAnalyzer {
         evals.add(null);
         scores.add(terminal);
       } else {
-        final e = await engine.analyse(pos.fen, depth: depth);
+        final e = await engine.analyse(pos.fen, depth: depth, multiPv: 2);
         evals.add(e);
         scores.add(e.score ?? const EngineScore.cp(0));
       }
@@ -176,28 +182,51 @@ class GameAnalyzer {
 
     final phases = phasesForGame(moves);
     final out = <AnalyzedMove>[];
+    var inBook = isBook != null;
     for (var i = 0; i < moves.length; i++) {
       final m = moves[i];
       final white = m.mover == Side.white;
-      final before = scores[i];
-      final after = scores[i + 1];
       double moverWin(EngineScore s) =>
           white ? winPercent(s.centipawns) : 100 - winPercent(s.centipawns);
-      final wb = moverWin(before);
-      final wa = moverWin(after);
-      final bestUci = evals[i]?.bestMove;
+      final wb = moverWin(scores[i]);
+      final wa = moverWin(scores[i + 1]);
+      final ev = evals[i];
+      final bestUci = ev?.bestMove;
+      final second = (ev != null && ev.lines.length > 1) ? ev.lines[1] : null;
+      inBook = inBook && isBook!(m.after);
+      final cls = classifyMove(
+        MoveContext(
+          winBefore: wb,
+          winAfter: wa,
+          wasBest: bestUci == m.uci,
+          secondBestWin: second == null ? null : moverWin(second.score),
+          isBook: inBook,
+          isForced:
+              m.before.legalMoves.values.fold<int>(0, (a, s) => a + s.size) ==
+              1,
+          isSacrifice: isSacrifice(
+            before: m.before,
+            after: m.after,
+            pvAfter: evals[i + 1]?.lines.firstOrNull?.pv ?? const [],
+          ),
+          opponentJustErred:
+              out.isNotEmpty && out.last.classification.isSerious,
+        ),
+      );
       out.add(
         AnalyzedMove(
           ply: m.ply,
           san: m.san,
           uci: m.uci,
           fenBefore: m.before.fen,
-          evalBefore: before,
-          evalAfter: after,
+          evalBefore: scores[i],
+          evalAfter: scores[i + 1],
           bestUci: bestUci,
           bestSan: bestUci == null ? null : uciToSan(m.before, bestUci),
-          classification: classify(wb, wa, wasBest: bestUci == m.uci),
-          accuracy: moveAccuracy(wb, wa),
+          classification: cls,
+          accuracy: cls == MoveClass.book || cls == MoveClass.forced
+              ? 100
+              : moveAccuracy(wb, wa),
           phase: phases[i],
         ),
       );
