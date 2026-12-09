@@ -9,6 +9,7 @@ Output columns: id,fen,moves,rating,themes
 (fen/moves are in Lichess' format: the first move is the opponent's.)
 """
 import csv
+import os
 import gzip
 import random
 import sys
@@ -42,6 +43,7 @@ for row in reader:
         if j < PER_BAND:
             res[j] = item
 
+os.makedirs("assets/puzzles", exist_ok=True)
 out = [p for b in sorted(bands) for p in bands[b][1]]
 out.sort(key=lambda p: p[3])
 with gzip.open("assets/puzzles/puzzles.csv.gz", "wt", encoding="utf-8", newline="") as f:
