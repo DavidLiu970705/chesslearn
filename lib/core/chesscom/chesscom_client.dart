@@ -1,0 +1,188 @@
+import 'dart:convert';
+
+import 'package:dartchess/dartchess.dart';
+import 'package:http/http.dart' as http;
+
+import '../analysis/game_analysis.dart';
+import '../chess_utils.dart';
+
+enum GameResult { win, draw, loss }
+
+/// A game imported from chess.com (or later, from a PGN file).
+class ImportedGame {
+  ImportedGame({
+    required this.id,
+    required this.source,
+    required this.pgn,
+    required this.white,
+    required this.black,
+    required this.whiteElo,
+    required this.blackElo,
+    required this.userColor,
+    required this.result,
+    required this.timeClass,
+    required this.endTime,
+    required this.sans,
+    this.analysis,
+  });
+
+  final String id;
+  final String source;
+  final String pgn;
+  final String white;
+  final String black;
+  final int? whiteElo;
+  final int? blackElo;
+
+  /// The importing user's color in this game.
+  final Side userColor;
+
+  /// Result from the user's point of view.
+  final GameResult result;
+
+  /// bullet / blitz / rapid / daily / classical.
+  final String timeClass;
+  final DateTime endTime;
+  final List<String> sans;
+  GameAnalysis? analysis;
+
+  String get opponent => userColor == Side.white ? black : white;
+  int? get userElo => userColor == Side.white ? whiteElo : blackElo;
+  int? get opponentElo => userColor == Side.white ? blackElo : whiteElo;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'source': source,
+    'pgn': pgn,
+    'white': white,
+    'black': black,
+    'we': whiteElo,
+    'be': blackElo,
+    'uc': userColor.name,
+    'r': result.name,
+    'tc': timeClass,
+    'end': endTime.millisecondsSinceEpoch,
+    'sans': sans,
+    'analysis': analysis?.toJson(),
+  };
+
+  factory ImportedGame.fromJson(Map<String, dynamic> j) => ImportedGame(
+    id: j['id'] as String,
+    source: j['source'] as String,
+    pgn: j['pgn'] as String,
+    white: j['white'] as String,
+    black: j['black'] as String,
+    whiteElo: j['we'] as int?,
+    blackElo: j['be'] as int?,
+    userColor: Side.values.byName(j['uc'] as String),
+    result: GameResult.values.byName(j['r'] as String),
+    timeClass: j['tc'] as String,
+    endTime: DateTime.fromMillisecondsSinceEpoch(j['end'] as int),
+    sans: (j['sans'] as List).cast<String>(),
+    analysis: j['analysis'] == null
+        ? null
+        : GameAnalysis.fromJson(j['analysis'] as Map<String, dynamic>),
+  );
+}
+
+/// chess.com result codes → win/draw/loss.
+GameResult mapChessComResult(String code) {
+  if (code == 'win') return GameResult.win;
+  const draws = {
+    'agreed',
+    'repetition',
+    'stalemate',
+    'insufficient',
+    '50move',
+    'timevsinsufficient',
+  };
+  return draws.contains(code) ? GameResult.draw : GameResult.loss;
+}
+
+/// Converts one game object of the chess.com archive JSON. Returns null for
+/// variants (Chess960 etc.) or games without moves.
+ImportedGame? parseChessComGame(Map<String, dynamic> g, String username) {
+  if ((g['rules'] ?? 'chess') != 'chess') return null;
+  final pgn = g['pgn'] as String?;
+  if (pgn == null) return null;
+  final w = g['white'] as Map<String, dynamic>;
+  final b = g['black'] as Map<String, dynamic>;
+  final userIsWhite =
+      (w['username'] as String).toLowerCase() == username.toLowerCase();
+  final me = userIsWhite ? w : b;
+  final sans = sanTokensFromPgn(pgn);
+  if (sans.isEmpty) return null;
+  return ImportedGame(
+    id: (g['url'] ?? g['uuid'] ?? pgn.hashCode.toString()) as String,
+    source: 'chess.com',
+    pgn: pgn,
+    white: w['username'] as String,
+    black: b['username'] as String,
+    whiteElo: w['rating'] as int?,
+    blackElo: b['rating'] as int?,
+    userColor: userIsWhite ? Side.white : Side.black,
+    result: mapChessComResult(me['result'] as String),
+    timeClass: (g['time_class'] ?? 'unknown') as String,
+    endTime: DateTime.fromMillisecondsSinceEpoch(
+      ((g['end_time'] ?? 0) as int) * 1000,
+    ),
+    sans: sans,
+  );
+}
+
+/// Read-only client for the chess.com Published-Data API
+/// (https://www.chess.com/news/view/published-data-api). No key needed;
+/// requests are made one at a time as the API asks.
+class ChessComClient {
+  ChessComClient({http.Client? client}) : _http = client ?? http.Client();
+
+  final http.Client _http;
+  static const _headers = {'User-Agent': 'chesslearn-app (open source)'};
+
+  Future<List<String>> archives(String username) async {
+    final r = await _http.get(
+      Uri.parse(
+        'https://api.chess.com/pub/player/${username.toLowerCase()}/games/archives',
+      ),
+      headers: _headers,
+    );
+    if (r.statusCode == 404) {
+      throw ChessComException('找不到這個 chess.com 帳號：$username');
+    }
+    if (r.statusCode != 200) {
+      throw ChessComException('chess.com 回應錯誤 (${r.statusCode})');
+    }
+    final j = jsonDecode(r.body) as Map<String, dynamic>;
+    return (j['archives'] as List).cast<String>();
+  }
+
+  /// Fetches the most recent games, newest first, walking back month by month.
+  Future<List<ImportedGame>> recentGames(
+    String username, {
+    int max = 30,
+  }) async {
+    final months = (await archives(username)).reversed;
+    final out = <ImportedGame>[];
+    for (final url in months) {
+      final r = await _http.get(Uri.parse(url), headers: _headers);
+      if (r.statusCode != 200) continue;
+      final games =
+          ((jsonDecode(r.body) as Map<String, dynamic>)['games'] as List)
+              .cast<Map<String, dynamic>>()
+              .reversed;
+      for (final g in games) {
+        final parsed = parseChessComGame(g, username);
+        if (parsed != null) out.add(parsed);
+        if (out.length >= max) return out;
+      }
+    }
+    return out;
+  }
+}
+
+class ChessComException implements Exception {
+  ChessComException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
