@@ -84,10 +84,12 @@ class AnalysisBoardState extends State<AnalysisBoard> {
     _current = widget.startAtEnd && widget.tree.mainline.isNotEmpty
         ? widget.tree.mainline.last
         : widget.tree.root;
+    HardwareKeyboard.instance.addHandler(_onKey);
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
     _debounce?.cancel();
     if (_engineOn) _app.runningEngine?.stop();
     _token++;
@@ -156,11 +158,47 @@ class AnalysisBoardState extends State<AnalysisBoard> {
   /// Takes back the move on the board if it is the user's own last move,
   /// otherwise just steps back.
   void _undo() {
-    if (_canDelete(_current) && _current.children.isEmpty) {
+    if (_current.isRoot) return;
+    if (_canDelete(_current)) {
       _deleteFrom(_current);
     } else {
-      _prev();
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('這是對局的原始走法，不能撤銷（自己走的棋才可以）'),
+            duration: Duration(seconds: 2),
+          ),
+        );
     }
+  }
+
+  /// Keyboard shortcuts work wherever focus is on this page (the move list,
+  /// a button...), except while typing in a text field or under a dialog.
+  bool _onKey(KeyEvent e) {
+    if (!mounted || (e is! KeyDownEvent && e is! KeyRepeatEvent)) return false;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    if (!TickerMode.valuesOf(context).enabled) return false; // hidden tab
+    final focused = FocusManager.instance.primaryFocus?.context?.widget;
+    if (focused is EditableText) return false;
+    switch (e.logicalKey) {
+      case LogicalKeyboardKey.arrowLeft:
+        _prev();
+      case LogicalKeyboardKey.arrowRight:
+        _next();
+      case LogicalKeyboardKey.home:
+        _first();
+      case LogicalKeyboardKey.end:
+        _last();
+      case LogicalKeyboardKey.keyZ
+          when HardwareKeyboard.instance.isControlPressed:
+        _undo();
+      case LogicalKeyboardKey.backspace || LogicalKeyboardKey.delete:
+        _undo();
+      default:
+        return false;
+    }
+    return true;
   }
 
   Future<void> _moveMenu(MoveNode n, Offset at) async {
@@ -314,29 +352,6 @@ class AnalysisBoardState extends State<AnalysisBoard> {
     return Focus(
       focusNode: _focus,
       autofocus: true,
-      onKeyEvent: (node, e) {
-        if (e is! KeyDownEvent && e is! KeyRepeatEvent) {
-          return KeyEventResult.ignored;
-        }
-        switch (e.logicalKey) {
-          case LogicalKeyboardKey.arrowLeft:
-            _prev();
-          case LogicalKeyboardKey.arrowRight:
-            _next();
-          case LogicalKeyboardKey.home:
-            _first();
-          case LogicalKeyboardKey.end:
-            _last();
-          case LogicalKeyboardKey.keyZ
-              when HardwareKeyboard.instance.isControlPressed:
-            _undo();
-          case LogicalKeyboardKey.backspace:
-            _undo();
-          default:
-            return KeyEventResult.ignored;
-        }
-        return KeyEventResult.handled;
-      },
       child: LayoutBuilder(
         builder: (context, c) {
           final wide = c.maxWidth > 860;
@@ -1011,11 +1026,7 @@ class AnalysisBoardState extends State<AnalysisBoard> {
             _current.children.isEmpty ? null : _next,
           ),
           b(Icons.last_page, '最後', _last),
-          b(
-            Icons.undo,
-            '撤銷這步（Ctrl+Z）',
-            _canDelete(_current) && _current.children.isEmpty ? _undo : null,
-          ),
+          b(Icons.undo, '撤銷這步（Ctrl+Z）', _canDelete(_current) ? _undo : null),
         ],
       ),
     );
