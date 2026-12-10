@@ -129,3 +129,28 @@ class _PawnAvatarPainter extends CustomPainter {
   @override
   bool shouldRepaint(_PawnAvatarPainter old) => false;
 }
+
+/// The flag of a chess.com player's country (nothing if unknown). Flag
+/// images come from flagcdn.com, which serves them by ISO country code.
+class CountryFlag extends StatelessWidget {
+  const CountryFlag({super.key, required this.username, this.height = 14});
+  final String username;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final code = context.watch<AppState>().countryOf(username);
+    // chess.com uses X* codes for regions without a real flag.
+    if (code == null || code.length != 2 || code.startsWith('X')) {
+      return const SizedBox.shrink();
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(2),
+      child: Image.network(
+        'https://flagcdn.com/h40/${code.toLowerCase()}.png',
+        height: height,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      ),
+    );
+  }
+}

@@ -182,15 +182,16 @@ class ChessComClient {
   final http.Client _http;
   static const _headers = {'User-Agent': 'chesslearn-app (open source)'};
 
-  /// Avatar image URL of a player (null if they have none).
-  Future<String?> avatar(String username) async {
+  /// Avatar image URL and ISO country code of a player (null if none).
+  Future<({String? avatar, String? country})> profile(String username) async {
     final r = await _http.get(
       Uri.parse('https://api.chess.com/pub/player/${username.toLowerCase()}'),
       headers: _headers,
     );
-    if (r.statusCode != 200) return null;
+    if (r.statusCode != 200) return (avatar: null, country: null);
     final j = jsonDecode(r.body) as Map<String, dynamic>;
-    return j['avatar'] as String?;
+    final country = (j['country'] as String?)?.split('/').last;
+    return (avatar: j['avatar'] as String?, country: country);
   }
 
   Future<List<String>> archives(String username) async {

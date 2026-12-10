@@ -45,7 +45,12 @@ class AnalysisBoard extends StatefulWidget {
     this.clockBase,
     this.whiteName,
     this.blackName,
+    this.whiteElo,
+    this.blackElo,
   });
+
+  final int? whiteElo;
+  final int? blackElo;
 
   /// chess.com usernames, for avatars next to the player labels.
   final String? whiteName;
@@ -409,7 +414,7 @@ class AnalysisBoardState extends State<AnalysisBoard> {
             final barH =
                 (widget.whiteName != null || widget.blackName != null) &&
                     widget.whiteLabel != null
-                ? 40.0
+                ? _playerBarHeight
                 : 28.0;
             final boardSize = (c.maxHeight - 2 * barH - 20)
                 .clamp(200.0, math.max(200.0, c.maxWidth - 470))
@@ -470,16 +475,15 @@ class AnalysisBoardState extends State<AnalysisBoard> {
   Widget _playerBar({required bool top}) {
     final whiteOnBottom = _orientation == Side.white;
     final showWhite = top ? !whiteOnBottom : whiteOnBottom;
+    final side = showWhite ? Side.white : Side.black;
     final label = showWhite ? widget.whiteLabel : widget.blackLabel;
     if (label == null) return const SizedBox(height: 8);
     final name = showWhite ? widget.whiteName : widget.blackName;
-    return SizedBox(
-      height: name == null ? 28 : 40,
-      child: Row(
-        children: [
-          if (name != null)
-            PlayerAvatar(name, size: 32)
-          else
+    if (name == null) {
+      return SizedBox(
+        height: 28,
+        child: Row(
+          children: [
             Container(
               width: 12,
               height: 12,
@@ -489,15 +493,130 @@ class AnalysisBoardState extends State<AnalysisBoard> {
                 borderRadius: BorderRadius.circular(3),
               ),
             ),
-          const SizedBox(width: 8),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+            ?_clockBox(side),
+          ],
+        ),
+      );
+    }
+    // chess.com style: avatar, bold name, (rating) in grey and the flag;
+    // below it the pieces this player has captured and the material lead.
+    final elo = showWhite ? widget.whiteElo : widget.blackElo;
+    return SizedBox(
+      height: _playerBarHeight,
+      child: Row(
+        children: [
+          PlayerAvatar(name, size: 40),
+          const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              label,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w600),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        name,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ),
+                    if (elo != null) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        '($elo)',
+                        style: const TextStyle(
+                          color: Palette.muted,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(width: 6),
+                    CountryFlag(username: name, height: 14),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                _capturedRow(side),
+              ],
             ),
           ),
-          ?_clockBox(showWhite ? Side.white : Side.black),
+          ?_clockBox(side),
+        ],
+      ),
+    );
+  }
+
+  static const _playerBarHeight = 48.0;
+
+  /// Pieces [side] has taken (grouped by kind, overlapping like a hand of
+  /// cards) and its material lead, for the position on the board.
+  Widget _capturedRow(Side side) {
+    final board = _current.position.board;
+    const start = {
+      Role.queen: 1,
+      Role.rook: 2,
+      Role.bishop: 2,
+      Role.knight: 2,
+      Role.pawn: 8,
+    };
+    final enemy = side.opposite;
+    final groups = <List<Piece>>[];
+    for (final role in [
+      Role.pawn,
+      Role.bishop,
+      Role.knight,
+      Role.rook,
+      Role.queen,
+    ]) {
+      final left = board.piecesOf(enemy, role).size;
+      final taken = math.max(0, start[role]! - left);
+      if (taken > 0) {
+        groups.add(List.filled(taken, Piece(color: enemy, role: role)));
+      }
+    }
+    final balance = materialBalance(board) * (side == Side.white ? 1 : -1);
+    const s = 18.0;
+    return SizedBox(
+      height: s,
+      child: Row(
+        children: [
+          for (final g in groups)
+            Padding(
+              padding: const EdgeInsets.only(right: 3),
+              child: SizedBox(
+                width: s + (g.length - 1) * s * 0.4,
+                height: s,
+                child: Stack(
+                  children: [
+                    for (var i = 0; i < g.length; i++)
+                      Positioned(
+                        left: i * s * 0.4,
+                        child: PieceWidget(
+                          piece: g[i],
+                          size: s,
+                          pieceAssets: boardSettings.pieceAssets,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          if (balance > 0)
+            Text(
+              '+$balance',
+              style: const TextStyle(color: Palette.muted, fontSize: 13),
+            ),
         ],
       ),
     );

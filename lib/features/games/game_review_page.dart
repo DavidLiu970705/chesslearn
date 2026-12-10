@@ -120,6 +120,8 @@ class _GameReviewPageState extends State<GameReviewPage> {
               summary: a == null ? null : _Report(game: g, analysis: a),
               lockMainline: true,
               whiteName: g.white,
+              whiteElo: g.whiteElo,
+              blackElo: g.blackElo,
               blackName: g.black,
               clocks: g.clocks,
               timeSpent: g.timeSpent,
