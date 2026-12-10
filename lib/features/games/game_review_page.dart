@@ -37,10 +37,27 @@ class _GameReviewPageState extends State<GameReviewPage> {
       GameResult.draw => '½–½',
     };
     return Scaffold(
-      appBar: AppBar(title: Text('${g.white} vs ${g.black}')),
+      appBar: AppBar(
+        title: Text('${g.white} vs ${g.black}'),
+        actions: [
+          if (a != null && !analysing)
+            IconButton(
+              tooltip: '用 ${app.selectedEngine.name} 重新分析',
+              icon: const Icon(Icons.refresh),
+              onPressed: app.analysingGameId == null
+                  ? () => app.analyseGame(g).catchError((Object e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context)
+                            .showSnackBar(SnackBar(content: Text('分析失敗：$e')));
+                      }
+                    })
+                  : null,
+            ),
+        ],
+      ),
       body: Column(
         children: [
-          if (a == null)
+          if (a == null || analysing)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: Panel(

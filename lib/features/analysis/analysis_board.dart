@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:dartchess/dartchess.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -1170,68 +1170,100 @@ class _AnimatedBadgeState extends State<_AnimatedBadge> {
         ],
       );
     }
-    // Brilliant / Great: spring in over the whole square, glow, then fly up
-    // to the corner and settle into the normal badge.
-    final big = widget.square.deflate(widget.square.width * 0.06);
+    // Brilliant / Great: a bare, light glyph ("!!" / "!") springs in over
+    // the whole square with no badge around it. While it flies up to the
+    // corner and shrinks, it darkens and turns into the normal badge.
+    final big = widget.square.deflate(widget.square.width * 0.04);
     final fly = corner.center - big.center;
     final shrink = corner.width / big.width;
     const hold = Duration(milliseconds: 950);
     const flight = Duration(milliseconds: 520);
     final color = moveClassColor(widget.cls);
+    final light = Color.lerp(color, Colors.white, 0.35)!;
+    final glyph = widget.cls == MoveClass.brilliant ? '!!' : '!';
+    final bare = Center(
+      child: FittedBox(
+        child: Text(
+          glyph,
+          style: TextStyle(
+            color: light,
+            fontFamily: AppFonts.numerals,
+            fontSize: big.width * (glyph.length > 1 ? 0.78 : 0.9),
+            fontWeight: FontWeight.w900,
+            letterSpacing: -big.width * 0.05,
+            height: 1,
+            shadows: [
+              Shadow(
+                color: color.withValues(alpha: 0.9),
+                blurRadius: big.width * 0.12,
+              ),
+              Shadow(
+                color: Colors.black.withValues(alpha: 0.35),
+                offset: Offset(0, big.width * 0.03),
+                blurRadius: big.width * 0.04,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
     return Stack(
       children: [
-        // Soft ring that bursts outward as the badge appears.
         Positioned.fromRect(
           rect: big,
           child:
-              DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: color, width: big.width * 0.06),
-                    ),
+              Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // Bare glyph: visible while it covers the square,
+                      // fades out as the flight begins.
+                      bare
+                          .animate()
+                          .shimmer(
+                            delay: land + 250.ms,
+                            duration: 650.ms,
+                            color: Colors.white.withValues(alpha: 0.7),
+                          )
+                          .fadeOut(
+                            delay: hold,
+                            duration: flight * 0.6,
+                            curve: Curves.easeIn,
+                          ),
+                      // The badge appears (deeper colour, circle and border)
+                      // during the flight.
+                      MoveClassDot(
+                        widget.cls,
+                        size: big.width,
+                      ).animate().fadeIn(
+                        delay: hold + flight * 0.15,
+                        duration: flight * 0.55,
+                        curve: Curves.easeOut,
+                      ),
+                    ],
                   )
                   .animate()
-                  .fadeIn(delay: land, duration: 80.ms)
+                  .fadeIn(delay: land, duration: 120.ms)
                   .scaleXY(
-                    begin: 0.6,
-                    end: 1.5,
+                    begin: 0.3,
+                    end: 1,
                     delay: land,
-                    duration: 600.ms,
-                    curve: Curves.easeOutCubic,
+                    duration: 700.ms,
+                    curve: Curves.elasticOut,
                   )
-                  .fadeOut(delay: land + 150.ms, duration: 450.ms),
-        ),
-        Positioned.fromRect(
-          rect: big,
-          child: MoveClassDot(widget.cls, size: big.width)
-              .animate()
-              .fadeIn(delay: land, duration: 120.ms)
-              .scaleXY(
-                begin: 0.3,
-                end: 1,
-                delay: land,
-                duration: 700.ms,
-                curve: Curves.elasticOut,
-              )
-              .shimmer(
-                delay: land + 250.ms,
-                duration: 650.ms,
-                color: Colors.white.withValues(alpha: 0.55),
-              )
-              .scaleXY(
-                begin: 1,
-                end: shrink,
-                delay: hold,
-                duration: flight,
-                curve: Curves.easeInOutBack,
-              )
-              .move(
-                begin: Offset.zero,
-                end: fly,
-                delay: hold,
-                duration: flight,
-                curve: Curves.easeInOutCubic,
-              ),
+                  .scaleXY(
+                    begin: 1,
+                    end: shrink,
+                    delay: hold,
+                    duration: flight,
+                    curve: Curves.easeInOutBack,
+                  )
+                  .move(
+                    begin: Offset.zero,
+                    end: fly,
+                    delay: hold,
+                    duration: flight,
+                    curve: Curves.easeInOutCubic,
+                  ),
         ),
       ],
     );

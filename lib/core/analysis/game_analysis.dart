@@ -235,9 +235,17 @@ class GameAnalyzer {
           isForced:
               m.before.legalMoves.values.fold<int>(0, (a, s) => a + s.size) ==
               1,
+          isRecapture:
+              i > 0 &&
+              isRecapture(
+                previous: Move.parse(moves[i - 1].uci),
+                beforePrevious: moves[i - 1].before,
+                move: Move.parse(m.uci)!,
+              ),
           isSacrifice: isSacrifice(
             before: m.before,
             after: m.after,
+            move: Move.parse(m.uci),
             pvAfter: evals[i + 1]?.lines.firstOrNull?.pv ?? const [],
           ),
           opponentJustErred:

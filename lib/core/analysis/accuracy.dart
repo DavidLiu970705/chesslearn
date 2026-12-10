@@ -70,6 +70,7 @@ class MoveContext {
     this.isForced = false,
     this.isSacrifice = false,
     this.opponentJustErred = false,
+    this.isRecapture = false,
   });
 
   /// Mover's winning chances (0..100) before and after the move.
@@ -89,6 +90,10 @@ class MoveContext {
 
   /// The opponent's previous move was a mistake or blunder.
   final bool opponentJustErred;
+
+  /// Takes back a piece the opponent just captured: usually the only sane
+  /// move, so never "Great".
+  final bool isRecapture;
 }
 
 /// Thresholds follow the expected-points bands chess.com documents
@@ -105,6 +110,7 @@ MoveClass classifyMove(MoveContext m) {
     return MoveClass.brilliant;
   }
   if (m.wasBest &&
+      !m.isRecapture &&
       m.secondBestWin != null &&
       m.winBefore - m.secondBestWin! >= 20 &&
       m.winBefore < 90 &&
@@ -148,30 +154,104 @@ int materialBalance(Board b) {
   return total;
 }
 
-/// True when, along the engine's main line after the move, the mover ends up
-/// at least [threshold] points of material down compared to before the move.
+int _moverMaterial(Position p, Side mover) =>
+    mover == Side.white ? materialBalance(p.board) : -materialBalance(p.board);
+
+/// Most material the side to move in [p] wins by capturing on [square]
+/// right now, counting one recapture (a simple exchange estimate).
+int _captureGain(Position p, Square square) {
+  final target = p.board.pieceAt(square);
+  if (target == null) return 0;
+  var best = 0;
+  for (final MapEntry(key: from, value: dests) in p.legalMoves.entries) {
+    if (!dests.has(square)) continue;
+    final attacker = p.board.pieceAt(from)!;
+    final m = NormalMove(from: from, to: square);
+    final after = p.play(
+      attacker.role == Role.pawn &&
+              (square.rank.value == 0 || square.rank.value == 7)
+          ? NormalMove(from: from, to: square, promotion: Role.queen)
+          : m,
+    );
+    final recaptured = after.legalMoves.values.any((d) => d.has(square));
+    final gain =
+        _values[target.role]! - (recaptured ? _values[attacker.role]! : 0);
+    if (gain > best) best = gain;
+  }
+  return best;
+}
+
+/// Whether [move] sacrifices material: the moved piece can be taken for a
+/// net loss of at least [threshold] pawns (even if the engine's reply does
+/// not take it), or the engine's main line leaves the mover that much down
+/// once the exchanges are over.
 bool isSacrifice({
   required Position before,
   required Position after,
   required List<String> pvAfter,
+  Move? move,
   int threshold = 2,
-  int plies = 4,
+  int plies = 6,
 }) {
   final mover = before.turn;
-  int moverMaterial(Position p) => mover == Side.white
-      ? materialBalance(p.board)
-      : -materialBalance(p.board);
-  final start = moverMaterial(before);
-  var p = after;
-  var worst = moverMaterial(p);
-  for (final u in pvAfter.take(plies)) {
-    if (u.length < 4) break;
-    final m = Move.parse(u);
-    if (m == null || !p.isLegal(m)) break;
-    p = p.play(m);
-    final v = moverMaterial(p);
-    if (v < worst) worst = v;
+  final start = _moverMaterial(before, mover);
+  final now = _moverMaterial(after, mover);
+
+  // 1. The piece that just moved is left en prise.
+  if (move is NormalMove) {
+    final moved = after.board.pieceAt(move.to);
+    if (moved != null && moved.role != Role.pawn && moved.role != Role.king) {
+      final net = (now - start) - _captureGain(after, move.to);
+      if (net <= -threshold) return true;
+    }
   }
-  // Must still be down at the end of the line, not just mid-exchange.
-  return start - moverMaterial(p) >= threshold && start - worst >= threshold;
+
+  // 2. The opponent takes material at once in the main line and the mover
+  //    is still down once the exchanges are over (the next move in the line
+  //    is not a capture), so a trade in progress is not a sacrifice. Later
+  //    moves of a long line are ignored: they are the engine's guesses, not
+  //    the consequence of this move.
+  final reply = pvAfter.isEmpty ? null : _parseUci(pvAfter.first);
+  if (reply is! NormalMove || after.board.pieceAt(reply.to) == null) {
+    return false;
+  }
+  var p = after;
+  var settled = now;
+  final line = <Move>[];
+  var q = after;
+  for (final u in pvAfter.take(plies)) {
+    final m = _parseUci(u);
+    if (m == null || !q.isLegal(m)) break;
+    line.add(m);
+    q = q.play(m);
+  }
+  for (var i = 0; i < line.length; i++) {
+    final m = line[i];
+    p = p.play(m);
+    final next = i + 1 < line.length ? line[i + 1] : null;
+    final nextCaptures = next is NormalMove && p.board.pieceAt(next.to) != null;
+    if (!nextCaptures) settled = _moverMaterial(p, mover);
+  }
+  return start - settled >= threshold;
+}
+
+/// The move takes back on the square where the opponent just captured.
+bool isRecapture({
+  required Move? previous,
+  required Position beforePrevious,
+  required Move move,
+}) {
+  if (previous is! NormalMove || move is! NormalMove) return false;
+  return previous.to == move.to &&
+      beforePrevious.board.pieceAt(previous.to) != null;
+}
+
+/// [Move.parse] throws on malformed strings; engines can send junk.
+Move? _parseUci(String u) {
+  if (u.length < 4) return null;
+  try {
+    return Move.parse(u);
+  } catch (_) {
+    return null;
+  }
 }
