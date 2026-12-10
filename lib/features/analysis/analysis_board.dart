@@ -405,7 +405,15 @@ class AnalysisBoardState extends State<AnalysisBoard> {
           final wide = c.maxWidth > 860;
           final panel = _panel(onVariation, wide: wide);
           if (wide) {
-            final boardSize = (c.maxHeight - 72).clamp(240.0, c.maxWidth - 470);
+            // Room for both player rows (taller with avatars) and padding.
+            final barH =
+                (widget.whiteName != null || widget.blackName != null) &&
+                    widget.whiteLabel != null
+                ? 40.0
+                : 28.0;
+            final boardSize = (c.maxHeight - 2 * barH - 20)
+                .clamp(200.0, math.max(200.0, c.maxWidth - 470))
+                .toDouble();
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
