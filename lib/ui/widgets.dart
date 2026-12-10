@@ -180,31 +180,71 @@ class MoveClassDot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final glyph = c.glyph;
+    final color = moveClassColor(c);
+    final icon = switch (c) {
+      MoveClass.best => Icons.star_rounded,
+      MoveClass.excellent => Icons.thumb_up_rounded,
+      MoveClass.good => Icons.check_rounded,
+      MoveClass.book => Icons.menu_book_rounded,
+      MoveClass.forced => Icons.arrow_forward_rounded,
+      MoveClass.miss => Icons.close_rounded,
+      _ => null,
+    };
+    final glyph = switch (c) {
+      MoveClass.brilliant => '!!',
+      MoveClass.great => '!',
+      MoveClass.inaccuracy => '?!',
+      MoveClass.mistake => '?',
+      MoveClass.blunder => '??',
+      _ => '',
+    };
     return Container(
       width: size,
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: moveClassColor(c),
         shape: BoxShape.circle,
+        // Slightly lighter on top, like a glossy badge.
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color.lerp(color, Colors.white, 0.12)!, color],
+        ),
+        border: Border.all(
+          color: Color.lerp(color, Colors.black, 0.25)!,
+          width: size > 18 ? 1.2 : 0.8,
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x55000000),
+            blurRadius: 2,
+            offset: Offset(0, 1),
+          ),
+        ],
       ),
-      child: glyph.isEmpty
+      child: icon != null
+          ? Icon(icon, size: size * 0.66, color: Colors.white)
+          : glyph.isEmpty
           ? null
           : Text(
               glyph,
+              textAlign: TextAlign.center,
               style: TextStyle(
-                color: Palette.ink,
-                fontSize: size * 0.5,
+                color: Colors.white,
+                fontFamily: AppFonts.numerals,
+                fontSize: size * (glyph.length > 1 ? 0.56 : 0.66),
                 fontWeight: FontWeight.w800,
+                letterSpacing: -size * 0.04,
                 height: 1,
+                shadows: const [
+                  Shadow(color: Color(0x40000000), offset: Offset(0, 0.5)),
+                ],
               ),
             ),
     );
   }
 }
 
-/// Non-interactive board in the app's colours.
 class MiniBoard extends StatelessWidget {
   const MiniBoard({
     super.key,

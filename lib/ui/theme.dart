@@ -1,4 +1,4 @@
-import 'package:chessground/chessground.dart';
+﻿import 'package:chessground/chessground.dart';
 import 'package:dartchess/dartchess.dart' show Side;
 import 'package:material_ui/material_ui.dart';
 
@@ -34,17 +34,17 @@ abstract final class Palette {
 }
 
 Color moveClassColor(MoveClass c) => switch (c) {
-  MoveClass.brilliant => const Color(0xFF2EC4B6),
-  MoveClass.great => const Color(0xFF5B8FE0),
-  MoveClass.best => const Color(0xFF7FB26A),
-  MoveClass.excellent => const Color(0xFF9CC27D),
-  MoveClass.good => const Color(0xFFA9B4A2),
-  MoveClass.book => const Color(0xFFB8956C),
+  MoveClass.brilliant => const Color(0xFF1BACA6),
+  MoveClass.great => const Color(0xFF5C8BB0),
+  MoveClass.best => const Color(0xFF81B64C),
+  MoveClass.excellent => const Color(0xFF96BC4B),
+  MoveClass.good => const Color(0xFF95B776),
+  MoveClass.book => const Color(0xFFA88B5E),
   MoveClass.forced => const Color(0xFF8C95A0),
-  MoveClass.inaccuracy => const Color(0xFFE9C46A),
-  MoveClass.mistake => const Color(0xFFEE9B4A),
-  MoveClass.miss => const Color(0xFFE5737A),
-  MoveClass.blunder => const Color(0xFFD9483B),
+  MoveClass.inaccuracy => const Color(0xFFF0C15C),
+  MoveClass.mistake => const Color(0xFFE6912C),
+  MoveClass.miss => const Color(0xFFEE6B55),
+  MoveClass.blunder => const Color(0xFFCA3431),
 };
 
 abstract final class AppFonts {

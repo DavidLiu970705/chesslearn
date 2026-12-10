@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:dartchess/dartchess.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -792,7 +792,10 @@ class AnalysisBoardState extends State<AnalysisBoard> {
           child: Row(
             children: [
               if (c != null &&
-                  (c.isError || c.isHighlight || c == MoveClass.book)) ...[
+                  (c.isError ||
+                      c.isHighlight ||
+                      c == MoveClass.best ||
+                      c == MoveClass.book)) ...[
                 MoveClassDot(c, size: 14),
                 const SizedBox(width: 6),
               ],
