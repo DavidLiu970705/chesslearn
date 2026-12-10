@@ -35,17 +35,17 @@ abstract final class Palette {
 
 // Sampled from the reference sheet the user supplied.
 Color moveClassColor(MoveClass c) => switch (c) {
-  MoveClass.brilliant => const Color(0xFF1AADA6),
-  MoveClass.great => const Color(0xFF1AADA6),
-  MoveClass.best => const Color(0xFF97BC4B),
-  MoveClass.excellent => const Color(0xFF97BC4B),
-  MoveClass.good => const Color(0xFF97AF8B),
-  MoveClass.book => const Color(0xFFA98866),
-  MoveClass.forced => const Color(0xFF97AF8B),
-  MoveClass.inaccuracy => const Color(0xFFF7C045),
-  MoveClass.mistake => const Color(0xFFE58F2A),
-  MoveClass.miss => const Color(0xFFCA3430),
-  MoveClass.blunder => const Color(0xFFCA3430),
+  MoveClass.brilliant => const Color(0xFF24C3A3),
+  MoveClass.great => const Color(0xFF749ABF),
+  MoveClass.best => const Color(0xFF81B64C),
+  MoveClass.excellent => const Color(0xFF81B64C),
+  MoveClass.good => const Color(0xFF77925B),
+  MoveClass.book => const Color(0xFFD5A47C),
+  MoveClass.forced => const Color(0xFF95AF8A),
+  MoveClass.inaccuracy => const Color(0xFFF8C631),
+  MoveClass.mistake => const Color(0xFFFFA459),
+  MoveClass.miss => const Color(0xFFFD776B),
+  MoveClass.blunder => const Color(0xFFFA412D),
 };
 
 abstract final class AppFonts {

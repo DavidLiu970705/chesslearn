@@ -1340,39 +1340,106 @@ class _AnimatedBadgeState extends State<_AnimatedBadge> {
     final big = widget.square.deflate(widget.square.width * 0.04);
     final fly = corner.center - big.center;
     final shrink = corner.width / big.width;
-    const hold = Duration(milliseconds: 950);
+    const hold = Duration(milliseconds: 1250);
     const flight = Duration(milliseconds: 520);
     final color = moveClassColor(widget.cls);
-    final light = Color.lerp(color, Colors.white, 0.35)!;
+    final dark = Color.lerp(color, Colors.black, 0.3)!;
     final glyph = widget.cls == MoveClass.brilliant ? '!!' : '!';
     final bare = Center(
       child: FittedBox(
         child: Text(
           glyph,
           style: TextStyle(
-            color: light,
+            color: Colors.white.withValues(alpha: 0.92),
             fontFamily: AppFonts.numerals,
-            fontSize: big.width * (glyph.length > 1 ? 0.78 : 0.9),
+            fontSize: big.width * (glyph.length > 1 ? 0.62 : 0.7),
             fontWeight: FontWeight.w900,
-            letterSpacing: -big.width * 0.05,
+            letterSpacing: -big.width * 0.02,
             height: 1,
             shadows: [
               Shadow(
-                color: color.withValues(alpha: 0.9),
-                blurRadius: big.width * 0.12,
-              ),
-              Shadow(
-                color: Colors.black.withValues(alpha: 0.35),
-                offset: Offset(0, big.width * 0.03),
-                blurRadius: big.width * 0.04,
+                color: dark.withValues(alpha: 0.8),
+                offset: Offset(big.width * 0.02, big.width * 0.035),
               ),
             ],
           ),
         ),
       ),
     );
+    final sq = widget.square;
+    // Name tag ("Brilliant" / "Great") that pops up over the square's top
+    // edge while the big glyph is shown.
+    final tagH = (sq.height * 0.3).clamp(16.0, 30.0);
+    final tag = Rect.fromCenter(
+      // Kept inside the board on the top rank.
+      center: Offset(sq.center.dx, math.max(sq.top + tagH * 0.15, tagH * 0.55)),
+      width: sq.width * 1.3,
+      height: tagH,
+    );
     return Stack(
+      clipBehavior: Clip.none,
       children: [
+        // The square glows in the class colour, then settles back to the
+        // normal last-move tint.
+        Positioned.fromRect(
+          rect: sq,
+          child: ColoredBox(color: color.withValues(alpha: 0.55))
+              .animate()
+              .fadeIn(delay: land, duration: 150.ms)
+              .fadeOut(delay: hold, duration: flight),
+        ),
+        Positioned.fromRect(
+          rect: tag,
+          child: Center(
+            child:
+                Container(
+                      padding: EdgeInsets.symmetric(horizontal: tagH * 0.45),
+                      height: tagH,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: color,
+                        borderRadius: BorderRadius.circular(tagH / 2),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x55000000),
+                            blurRadius: 4,
+                            offset: Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Text(
+                        widget.cls.label,
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: tagH * 0.58,
+                          height: 1,
+                          shadows: [
+                            Shadow(color: dark, offset: const Offset(0, 1)),
+                          ],
+                        ),
+                      ),
+                    )
+                    .animate()
+                    .fadeIn(delay: land + 80.ms, duration: 120.ms)
+                    .scaleXY(
+                      begin: 0.4,
+                      end: 1,
+                      delay: land + 80.ms,
+                      duration: 450.ms,
+                      curve: Curves.easeOutBack,
+                    )
+                    .moveY(
+                      begin: tagH * 0.5,
+                      end: 0,
+                      delay: land + 80.ms,
+                      duration: 450.ms,
+                      curve: Curves.easeOutBack,
+                    )
+                    .fadeOut(delay: hold, duration: flight * 0.5),
+          ),
+        ),
         Positioned.fromRect(
           rect: big,
           child:
