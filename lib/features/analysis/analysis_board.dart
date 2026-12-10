@@ -5,7 +5,6 @@ import 'dart:ui' as ui;
 import 'package:chessground/chessground.dart' show PieceWidget;
 import 'package:dartchess/dartchess.dart';
 import 'package:fl_chart/fl_chart.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -1596,41 +1595,51 @@ class ReviewBadge extends StatefulWidget {
   State<ReviewBadge> createState() => ReviewBadgeState();
 }
 
-class ReviewBadgeState extends State<ReviewBadge> {
+class ReviewBadgeState extends State<ReviewBadge>
+    with SingleTickerProviderStateMixin {
+  // Timeline: the filled square with its big glyph and name tag is held,
+  // then the fill morphs into the tag's pill, then into the corner circle.
+  static const _hold = 430, _toTag = 210, _toDot = 190, _settle = 70;
+  static const _total = _hold + _toTag + _toDot + _settle;
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: _total),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.cls.isHighlight) _c.forward();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  /// Progress of the stretch [from]..[from+len] ms, 0..1.
+  double _seg(int from, int len) =>
+      ((_c.value * _total - from) / len).clamp(0.0, 1.0);
+
   @override
   Widget build(BuildContext context) {
     final corner = widget.corner;
-    if (!widget.cls.isHighlight) {
-      // Ordinary moves: the badge is simply there, no animation.
-      return Stack(
-        children: [
-          Positioned.fromRect(
-            rect: corner,
-            child: MoveClassDot(widget.cls, size: corner.width),
-          ),
-        ],
-      );
-    }
-    // Brilliant / Great, starting at once: the square fills with the class
-    // colour, a big white "!!" / "!" sits on it and a white name tag pops up
-    // over its top edge. Then the glyph shrinks into the corner badge.
+    final dot = Positioned.fromRect(
+      rect: corner,
+      child: MoveClassDot(widget.cls, size: corner.width),
+    );
+    // Ordinary moves: the badge is simply there, no animation.
+    if (!widget.cls.isHighlight) return Stack(children: [dot]);
+    return AnimatedBuilder(animation: _c, builder: (context, _) => _frame(dot));
+  }
+
+  Widget _frame(Widget dot) {
     final sq = widget.square;
-    const hold = Duration(milliseconds: 520);
-    const flight = Duration(milliseconds: 300);
-    final glyph = widget.cls == MoveClass.brilliant ? '!!' : '!';
-    final big = Rect.fromCenter(
-      center: sq.center.translate(0, sq.height * 0.1),
-      width: sq.width * 0.46,
-      height: sq.height * 0.46,
-    );
-    final fly = corner.center - big.center;
-    final shrink = corner.width / big.width;
-    final bare = CustomPaint(
-      size: big.size,
-      painter: _BangPainter(glyph.length),
-    );
-    // White pill with the name in the class colour, over the top edge and
-    // reaching past the square's right side; kept on the board.
+    final corner = widget.corner;
+    final cls = widget.cls;
+    // White pill with the name, over the top edge and reaching past the
+    // square's right side; kept on the board.
     final tagH = (sq.height * 0.46).clamp(18.0, 44.0);
     final tagW = sq.width * 1.36;
     final boardW = sq.width * 8;
@@ -1640,100 +1649,128 @@ class ReviewBadgeState extends State<ReviewBadge> {
       tagW,
       tagH,
     );
+    final enter = Curves.easeOutBack.transform(_seg(0, 220));
+    final a = Curves.easeInOutCubic.transform(_seg(_hold, _toTag));
+    final b = Curves.easeInOutCubic.transform(_seg(_hold + _toTag, _toDot));
+    final done = _seg(_hold + _toTag + _toDot, _settle);
+
+    // The colour fill: the square, then the pill, then the corner circle,
+    // turning from the translucent tint into the solid badge colour.
+    final shape = a < 1 ? Rect.lerp(sq, tag, a)! : Rect.lerp(tag, corner, b)!;
+    final radius = a < 1
+        ? tagH / 2 * a
+        : ui.lerpDouble(tagH / 2, corner.height / 2, b)!;
+    final fill = Color.lerp(moveClassTint(cls), moveClassColor(cls), a)!;
+
+    // The glyph rides along: big on the square, then inside the pill,
+    // then the size of the badge's own glyph.
+    final big = Rect.fromCenter(
+      center: sq.center.translate(0, sq.height * 0.1),
+      width: sq.width * 0.46,
+      height: sq.height * 0.46,
+    );
+    final inTag = Rect.fromCenter(
+      center: tag.center,
+      width: tagH * 0.72,
+      height: tagH * 0.72,
+    );
+    final inDot = Rect.fromCenter(
+      center: corner.center,
+      width: corner.width * 0.62,
+      height: corner.height * 0.62,
+    );
+    var glyph = a < 1 ? Rect.lerp(big, inTag, a)! : Rect.lerp(inTag, inDot, b)!;
+    if (a == 0) {
+      glyph = Rect.fromCenter(
+        center: glyph.center,
+        width: glyph.width * (0.5 + 0.5 * enter),
+        height: glyph.height * (0.5 + 0.5 * enter),
+      );
+    }
+
     return Stack(
       clipBehavior: Clip.none,
       children: [
+        // What the fill leaves behind on the square fades away.
+        if (a > 0 && a < 1)
+          Positioned.fromRect(
+            rect: sq,
+            child: ColoredBox(
+              color: moveClassTint(cls).withValues(alpha: 0.72 * (1 - a)),
+            ),
+          ),
+        // Name tag, covered by the arriving fill.
+        if (a < 1)
+          Positioned.fromRect(
+            rect: tag,
+            child: Opacity(
+              opacity: (_seg(0, 90) * (1 - a)).clamp(0.0, 1.0),
+              child: Transform.scale(
+                scale: 0.6 + 0.4 * enter,
+                child: _tagPill(tagH),
+              ),
+            ),
+          ),
         Positioned.fromRect(
-          rect: sq,
-          child: ColoredBox(color: moveClassTint(widget.cls))
-              .animate()
-              .fadeIn(duration: 90.ms)
-              .fadeOut(delay: hold, duration: flight),
+          rect: shape,
+          child: Opacity(
+            opacity: (1 - done) * (a == 0 ? _seg(0, 90) : 1),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: fill,
+                borderRadius: BorderRadius.circular(radius),
+              ),
+            ),
+          ),
         ),
         Positioned.fromRect(
-          rect: big,
-          child:
-              Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      bare.animate().fadeOut(
-                        delay: hold,
-                        duration: flight * 0.5,
-                      ),
-                      MoveClassDot(
-                        widget.cls,
-                        size: big.width,
-                      ).animate().fadeIn(delay: hold, duration: flight * 0.5),
-                    ],
-                  )
-                  .animate()
-                  .scaleXY(
-                    begin: 0.5,
-                    end: 1,
-                    duration: 260.ms,
-                    curve: Curves.easeOutBack,
-                  )
-                  .scaleXY(
-                    begin: 1,
-                    end: shrink,
-                    delay: hold,
-                    duration: flight,
-                    curve: Curves.easeInCubic,
-                  )
-                  .move(
-                    begin: Offset.zero,
-                    end: fly,
-                    delay: hold,
-                    duration: flight,
-                    curve: Curves.easeInOutCubic,
-                  ),
+          rect: glyph,
+          child: Opacity(
+            opacity: 1 - done,
+            child: CustomPaint(
+              painter: _BangPainter(cls == MoveClass.brilliant ? 2 : 1),
+            ),
+          ),
         ),
-        Positioned.fromRect(
-          rect: tag,
-          child:
-              Container(
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(tagH / 2),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x40000000),
-                          blurRadius: 6,
-                          offset: Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(horizontal: tagH * 0.35),
-                        child: Text(
-                          widget.cls.label,
-                          maxLines: 1,
-                          style: TextStyle(
-                            color: moveClassLabelColor(widget.cls),
-                            fontWeight: FontWeight.w900,
-                            fontSize: tagH * 0.62,
-                            height: 1,
-                          ),
-                        ),
-                      ),
-                    ),
-                  )
-                  .animate()
-                  .fadeIn(duration: 90.ms)
-                  .scaleXY(
-                    begin: 0.6,
-                    end: 1,
-                    duration: 260.ms,
-                    curve: Curves.easeOutBack,
-                  )
-                  .fadeOut(delay: hold, duration: flight * 0.6),
-        ),
+        if (done > 0)
+          Opacity(
+            opacity: done,
+            child: Stack(children: [dot]),
+          ),
       ],
     );
   }
+
+  Widget _tagPill(double tagH) => Container(
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(tagH / 2),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x40000000),
+          blurRadius: 6,
+          offset: Offset(0, 2),
+        ),
+      ],
+    ),
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: tagH * 0.35),
+        child: Text(
+          widget.cls.label,
+          maxLines: 1,
+          style: TextStyle(
+            color: moveClassLabelColor(widget.cls),
+            fontWeight: FontWeight.w900,
+            fontSize: tagH * 0.62,
+            height: 1,
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// A piece sliding between two squares, drawn as streaked, fading copies
