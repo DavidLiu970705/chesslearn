@@ -193,7 +193,11 @@ class AppState extends ChangeNotifier {
         final e = await createEngine(
           binaryPath: selectedEngine.path,
           options: {
-            'Threads': '${settings.threads}',
+            // The built-in Stockfish runs inside the app process, where its
+            // helper threads get Windows' small default stack and overflow
+            // (crashing the whole app). Keep it single-threaded; downloaded
+            // engines run as their own processes and can use every core.
+            'Threads': selectedEngine.isBuiltin ? '1' : '${settings.threads}',
             'Hash': '${settings.hashMb}',
           },
         );

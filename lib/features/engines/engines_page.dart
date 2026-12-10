@@ -103,7 +103,7 @@ class _InstalledTile extends StatelessWidget {
     final app = context.read<AppState>();
     final e = engine;
     final sub = e.isBuiltin
-        ? '跟著 app 一起安裝，不用下載'
+        ? '不用下載，但只能用 1 個執行緒，比較慢；建議下載 Stockfish 19'
         : e.isCustom
         ? e.path
         : '${e.version ?? ''} · ${e.asset ?? ''}';
