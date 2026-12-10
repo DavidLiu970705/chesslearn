@@ -559,6 +559,37 @@ class AnalysisBoardState extends State<AnalysisBoard> {
 
   static const _playerBarHeight = 48.0;
 
+  /// A small piece for the captured row. Black pieces get a light outline
+  /// so they stay visible on the dark background.
+  Widget _outlinedPiece(Piece p, double s) {
+    final piece = PieceWidget(
+      piece: p,
+      size: s,
+      pieceAssets: boardSettings.pieceAssets,
+    );
+    if (p.color == Side.white) return piece;
+    const d = 1.0;
+    final halo = ColorFiltered(
+      colorFilter: const ColorFilter.mode(Color(0xFFCFD3D6), BlendMode.srcIn),
+      child: piece,
+    );
+    return SizedBox.square(
+      dimension: s,
+      child: Stack(
+        children: [
+          for (final o in const [
+            Offset(-d, 0),
+            Offset(d, 0),
+            Offset(0, -d),
+            Offset(0, d),
+          ])
+            Positioned(left: o.dx, top: o.dy, child: halo),
+          piece,
+        ],
+      ),
+    );
+  }
+
   /// Pieces [side] has taken (grouped by kind, overlapping like a hand of
   /// cards) and its material lead, for the position on the board.
   Widget _capturedRow(Side side) {
@@ -602,11 +633,7 @@ class AnalysisBoardState extends State<AnalysisBoard> {
                     for (var i = 0; i < g.length; i++)
                       Positioned(
                         left: i * s * 0.4,
-                        child: PieceWidget(
-                          piece: g[i],
-                          size: s,
-                          pieceAssets: boardSettings.pieceAssets,
-                        ),
+                        child: _outlinedPiece(g[i], s),
                       ),
                   ],
                 ),
