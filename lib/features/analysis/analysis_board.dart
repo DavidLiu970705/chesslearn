@@ -1650,75 +1650,73 @@ class ReviewBadgeState extends State<ReviewBadge>
       tagH,
     );
     final enter = Curves.easeOutBack.transform(_seg(0, 220));
-    final a = Curves.easeInOutCubic.transform(_seg(_hold, _toTag));
-    final b = Curves.easeInOutCubic.transform(_seg(_hold + _toTag, _toDot));
+    // One morph after the hold: the white tag shrinks into the corner
+    // circle and fills with the class colour, the glyph flies into it and
+    // the square's fill fades.
+    final m = Curves.easeInOutCubic.transform(_seg(_hold, _toTag + _toDot));
+    final fillIn = Curves.easeOut.transform(_seg(_hold, _toTag));
     final done = _seg(_hold + _toTag + _toDot, _settle);
 
-    // The colour fill: the square, then the pill, then the corner circle,
-    // turning from the translucent tint into the solid badge colour.
-    final shape = a < 1 ? Rect.lerp(sq, tag, a)! : Rect.lerp(tag, corner, b)!;
-    final radius = a < 1
-        ? tagH / 2 * a
-        : ui.lerpDouble(tagH / 2, corner.height / 2, b)!;
-    final fill = Color.lerp(moveClassTint(cls), moveClassColor(cls), a)!;
+    final pill = Rect.lerp(tag, corner, m)!;
+    final radius = ui.lerpDouble(tagH / 2, corner.height / 2, m)!;
+    final pillColor = Color.lerp(Colors.white, moveClassColor(cls), fillIn)!;
 
-    // The glyph rides along: big on the square, then inside the pill,
-    // then the size of the badge's own glyph.
     final big = Rect.fromCenter(
-      center: sq.center.translate(0, sq.height * 0.1),
+      center: sq.center.translate(0, sq.height * 0.06),
       width: sq.width * 0.46,
       height: sq.height * 0.46,
-    );
-    final inTag = Rect.fromCenter(
-      center: tag.center,
-      width: tagH * 0.72,
-      height: tagH * 0.72,
     );
     final inDot = Rect.fromCenter(
       center: corner.center,
       width: corner.width * 0.62,
       height: corner.height * 0.62,
     );
-    var glyph = a < 1 ? Rect.lerp(big, inTag, a)! : Rect.lerp(inTag, inDot, b)!;
-    if (a == 0) {
+    // The glyph gets there a little ahead of the shrinking tag.
+    final g = Curves.easeOutCubic.transform(_seg(_hold, _toTag + _toDot));
+    var glyph = Rect.lerp(big, inDot, g)!;
+    if (m == 0) {
       glyph = Rect.fromCenter(
         center: glyph.center,
         width: glyph.width * (0.5 + 0.5 * enter),
         height: glyph.height * (0.5 + 0.5 * enter),
       );
     }
+    final appear = _seg(0, 90);
 
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        // What the fill leaves behind on the square fades away.
-        if (a > 0 && a < 1)
-          Positioned.fromRect(
-            rect: sq,
-            child: ColoredBox(
-              color: moveClassTint(cls).withValues(alpha: 0.72 * (1 - a)),
-            ),
-          ),
-        // Name tag, covered by the arriving fill.
-        if (a < 1)
-          Positioned.fromRect(
-            rect: tag,
-            child: Opacity(
-              opacity: (_seg(0, 90) * (1 - a)).clamp(0.0, 1.0),
-              child: Transform.scale(
-                scale: 0.6 + 0.4 * enter,
-                child: _tagPill(tagH),
-              ),
-            ),
-          ),
+        // The square's fill: there at once, fading as the badge forms.
         Positioned.fromRect(
-          rect: shape,
+          rect: sq,
+          child: ColoredBox(
+            color: moveClassTint(cls)
+                .withValues(alpha: 0.72 * appear * (1 - m)),
+          ),
+        ),
+        // The name tag, turning into the badge.
+        Positioned.fromRect(
+          rect: pill,
           child: Opacity(
-            opacity: (1 - done) * (a == 0 ? _seg(0, 90) : 1),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: fill,
-                borderRadius: BorderRadius.circular(radius),
+            opacity: appear * (1 - done),
+            child: Transform.scale(
+              scale: m > 0 ? 1 : 0.6 + 0.4 * enter,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: pillColor,
+                  borderRadius: BorderRadius.circular(radius),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x40000000),
+                      blurRadius: 6,
+                      offset: Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Opacity(
+                  opacity: (1 - fillIn * 1.6).clamp(0.0, 1.0),
+                  child: _tagLabel(tagH),
+                ),
               ),
             ),
           ),
@@ -1741,19 +1739,7 @@ class ReviewBadgeState extends State<ReviewBadge>
     );
   }
 
-  Widget _tagPill(double tagH) => Container(
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(tagH / 2),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x40000000),
-          blurRadius: 6,
-          offset: Offset(0, 2),
-        ),
-      ],
-    ),
+  Widget _tagLabel(double tagH) => Center(
     child: FittedBox(
       fit: BoxFit.scaleDown,
       child: Padding(
