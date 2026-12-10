@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:chessground/chessground.dart';
 import 'package:dartchess/dartchess.dart';
 import 'package:material_ui/material_ui.dart';
@@ -173,88 +175,236 @@ class WdlBar extends StatelessWidget {
 }
 
 /// Coloured round marker for a move-quality class.
+/// Round review badge for a move class, drawn entirely with vector paths:
+/// a flat disc with a soft rim at the bottom and a chunky white glyph with a
+/// hard shadow (down-left) in a darker shade of the disc colour.
 class MoveClassDot extends StatelessWidget {
   const MoveClassDot(this.c, {super.key, this.size = 20});
   final MoveClass c;
   final double size;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: CustomPaint(painter: MoveBadgePainter(c)),
+  );
+}
+
+class MoveBadgePainter extends CustomPainter {
+  const MoveBadgePainter(this.c);
+  final MoveClass c;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final d = size.shortestSide;
     final color = moveClassColor(c);
-    final icon = switch (c) {
-      MoveClass.best => Icons.star,
-      MoveClass.excellent => Icons.thumb_up_rounded,
-      MoveClass.good => Icons.check_rounded,
-      MoveClass.book => Icons.menu_book_rounded,
-      MoveClass.forced => Icons.arrow_forward_rounded,
-      MoveClass.miss => Icons.close_rounded,
-      _ => null,
-    };
-    final glyph = switch (c) {
-      MoveClass.brilliant => '!!',
-      MoveClass.great => '!',
-      MoveClass.inaccuracy => '?!',
-      MoveClass.mistake => '?',
-      MoveClass.blunder => '??',
-      _ => '',
-    };
-    // Flat disc with a soft grey drop shadow under it; bold white glyph with
-    // a hard shadow in a darker shade of the disc colour.
-    final glyphShadow = [
-      Shadow(
-        color: Color.lerp(color, Colors.black, 0.22)!,
-        offset: Offset(size * 0.02, size * 0.045),
+    final center = Offset(d / 2, d / 2);
+    // Rim / drop shadow just under the disc.
+    canvas.drawCircle(
+      center.translate(0, d * 0.025),
+      d / 2,
+      Paint()
+        ..color = const Color(0x40000000)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, d * 0.01),
+    );
+    canvas.drawCircle(center, d / 2, Paint()..color = color);
+
+    canvas.save();
+    canvas.scale(d);
+    final shadow = Color.lerp(color, Colors.black, 0.38)!;
+    canvas.save();
+    canvas.translate(-0.022, 0.026);
+    _glyph(canvas, shadow);
+    canvas.restore();
+    _glyph(canvas, Colors.white);
+    canvas.restore();
+  }
+
+  /// Draws the glyph in unit coordinates (the disc spans 0..1).
+  void _glyph(Canvas canvas, Color col) {
+    final fill = Paint()
+      ..color = col
+      ..isAntiAlias = true;
+    Paint stroke(double w, {StrokeCap cap = StrokeCap.butt}) => Paint()
+      ..color = col
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w
+      ..strokeCap = cap
+      ..strokeJoin = StrokeJoin.miter;
+
+    switch (c) {
+      case MoveClass.brilliant:
+        _bang(canvas, fill, 0.385);
+        _bang(canvas, fill, 0.615);
+      case MoveClass.great:
+        _bang(canvas, fill, 0.5);
+      case MoveClass.inaccuracy:
+        _question(canvas, col, 0.375, 0.88);
+        _bang(canvas, fill, 0.655);
+      case MoveClass.mistake:
+        _question(canvas, col, 0.5, 1);
+      case MoveClass.blunder:
+        _question(canvas, col, 0.36, 0.9);
+        _question(canvas, col, 0.64, 0.9);
+      case MoveClass.miss:
+        final p = stroke(0.145);
+        canvas.drawLine(const Offset(0.28, 0.28), const Offset(0.72, 0.72), p);
+        canvas.drawLine(const Offset(0.72, 0.28), const Offset(0.28, 0.72), p);
+      case MoveClass.good:
+        canvas.drawPath(
+          Path()
+            ..moveTo(0.2, 0.53)
+            ..lineTo(0.39, 0.71)
+            ..lineTo(0.8, 0.32),
+          stroke(0.14),
+        );
+      case MoveClass.best:
+        final star = Path();
+        for (var i = 0; i < 10; i++) {
+          final r = i.isEven ? 0.315 : 0.14;
+          final a = -math.pi / 2 + i * math.pi / 5;
+          final o = Offset(0.5 + r * math.cos(a), 0.53 + r * math.sin(a));
+          i == 0 ? star.moveTo(o.dx, o.dy) : star.lineTo(o.dx, o.dy);
+        }
+        star.close();
+        canvas.drawPath(
+          star,
+          fill
+            ..style = PaintingStyle.fill
+            ..strokeJoin = StrokeJoin.round,
+        );
+        canvas.drawPath(star, stroke(0.03)..strokeJoin = StrokeJoin.round);
+      case MoveClass.excellent:
+        _thumb(canvas, fill);
+      case MoveClass.book:
+        _book(canvas, fill);
+      case MoveClass.forced:
+        canvas.drawRect(const Rect.fromLTRB(0.19, 0.42, 0.54, 0.6), fill);
+        final head = Path()
+          ..moveTo(0.52, 0.26)
+          ..lineTo(0.82, 0.51)
+          ..lineTo(0.52, 0.76)
+          ..close();
+        canvas.drawPath(head, fill);
+        canvas.drawPath(head, stroke(0.03)..strokeJoin = StrokeJoin.round);
+    }
+  }
+
+  /// "!" centred on x: a slightly tapered bar and a square dot.
+  void _bang(Canvas canvas, Paint fill, double x) {
+    final bar = Path()
+      ..moveTo(x - 0.062, 0.175)
+      ..lineTo(x + 0.062, 0.175)
+      ..lineTo(x + 0.052, 0.62)
+      ..lineTo(x - 0.052, 0.62)
+      ..close();
+    canvas.drawPath(bar, fill);
+    canvas.drawPath(
+      bar,
+      Paint()
+        ..color = fill.color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.022
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(x - 0.068, 0.7, x + 0.068, 0.835),
+        const Radius.circular(0.012),
       ),
-    ];
-    final iconScale = switch (c) {
-      MoveClass.best => 0.72,
-      MoveClass.excellent => 0.6,
-      MoveClass.book => 0.64,
-      MoveClass.miss => 0.7,
-      _ => 0.68,
-    };
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: color,
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0x4D000000),
-            blurRadius: size * 0.04,
-            offset: Offset(0, size * 0.04),
-          ),
-        ],
-      ),
-      child: icon != null
-          ? Icon(
-              icon,
-              size: size * iconScale,
-              color: Colors.white,
-              shadows: glyphShadow,
-            )
-          : glyph.isEmpty
-          ? null
-          : Padding(
-              padding: EdgeInsets.only(bottom: size * 0.02),
-              child: Text(
-                glyph,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontFamily: AppFonts.numerals,
-                  fontSize: size * (glyph.length > 1 ? 0.66 : 0.72),
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -size * 0.02,
-                  height: 1,
-                  shadows: glyphShadow,
-                ),
-              ),
-            ),
+      fill,
     );
   }
+
+  /// "?" centred on x, scaled by s around the glyph's middle.
+  void _question(Canvas canvas, Color col, double x, double s) {
+    canvas.save();
+    canvas.translate(x, 0.5);
+    canvas.scale(s);
+    final w = 0.13;
+    final hook = Path()
+      ..moveTo(-0.145, -0.14)
+      ..arcTo(
+        Rect.fromCircle(center: const Offset(0, -0.15), radius: 0.145),
+        math.pi * 0.98,
+        math.pi * 1.45,
+        false,
+      )
+      ..quadraticBezierTo(0.0, -0.02, 0.0, 0.07)
+      ..lineTo(0.0, 0.13);
+    canvas.drawPath(
+      hook,
+      Paint()
+        ..color = col
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w
+        ..strokeCap = StrokeCap.butt
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(-w / 2, 0.2, w / 2, 0.335),
+        const Radius.circular(0.012),
+      ),
+      Paint()..color = col,
+    );
+    canvas.restore();
+  }
+
+  void _thumb(Canvas canvas, Paint fill) {
+    // Cuff.
+    canvas.drawRRect(
+      RRect.fromLTRBR(0.22, 0.46, 0.34, 0.78, const Radius.circular(0.015)),
+      fill,
+    );
+    // Palm.
+    canvas.drawRRect(
+      RRect.fromLTRBR(0.38, 0.44, 0.66, 0.79, const Radius.circular(0.03)),
+      fill,
+    );
+    // Fingers stacked on the right.
+    for (final y in [0.5, 0.575, 0.65, 0.725]) {
+      canvas.drawRRect(
+        RRect.fromLTRBR(
+          0.56,
+          y - 0.04,
+          0.745,
+          y + 0.04,
+          const Radius.circular(0.04),
+        ),
+        fill,
+      );
+    }
+    // Thumb pointing up.
+    canvas.save();
+    canvas.translate(0.47, 0.46);
+    canvas.rotate(0.22);
+    canvas.drawRRect(
+      RRect.fromLTRBR(-0.065, -0.25, 0.075, 0.02, const Radius.circular(0.065)),
+      fill,
+    );
+    canvas.restore();
+  }
+
+  void _book(Canvas canvas, Paint fill) {
+    final left = Path()
+      ..moveTo(0.19, 0.27)
+      ..quadraticBezierTo(0.36, 0.23, 0.485, 0.31)
+      ..lineTo(0.485, 0.77)
+      ..quadraticBezierTo(0.36, 0.68, 0.19, 0.71)
+      ..close();
+    canvas.drawPath(left, fill);
+    final right = Path()
+      ..moveTo(0.81, 0.27)
+      ..quadraticBezierTo(0.64, 0.23, 0.515, 0.31)
+      ..lineTo(0.515, 0.77)
+      ..quadraticBezierTo(0.64, 0.68, 0.81, 0.71)
+      ..close();
+    canvas.drawPath(right, fill);
+  }
+
+  @override
+  bool shouldRepaint(MoveBadgePainter old) => old.c != c;
 }
 
 class MiniBoard extends StatelessWidget {
