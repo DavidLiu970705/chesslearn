@@ -1599,7 +1599,7 @@ class ReviewBadgeState extends State<ReviewBadge>
     with SingleTickerProviderStateMixin {
   // Timeline: the filled square with its big glyph and name tag is held,
   // then the fill morphs into the tag's pill, then into the corner circle.
-  static const _hold = 430, _toTag = 210, _toDot = 190, _settle = 70;
+  static const _hold = 750, _toTag = 330, _toDot = 300, _settle = 120;
   static const _total = _hold + _toTag + _toDot + _settle;
   late final _c = AnimationController(
     vsync: this,
