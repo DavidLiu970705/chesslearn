@@ -97,13 +97,20 @@ class _GamesPageState extends State<GamesPage> {
                 children: [
                   Text('共 ${app.games.length} 盤，未分析 $unanalysed 盤'),
                   const Spacer(),
-                  if (app.analysingGameId != null)
+                  if (app.analysingGameId != null || app.analysingAll) ...[
                     SizedBox(
                       width: 120,
                       child: LinearProgressIndicator(
                         value: app.analysisProgress,
                       ),
-                    )
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton.icon(
+                      onPressed: app.cancelAnalysis,
+                      icon: const Icon(Icons.stop_circle_outlined),
+                      label: const Text('停止分析'),
+                    ),
+                  ]
                   else if (unanalysed > 0)
                     TextButton.icon(
                       onPressed: () => app.analyseAll(),

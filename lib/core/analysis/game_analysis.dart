@@ -151,15 +151,33 @@ EngineScore? terminalScore(Position pos) {
   return null;
 }
 
+class AnalysisCancelled implements Exception {
+  const AnalysisCancelled();
+}
+
 /// Runs the engine over every position of a game.
 class GameAnalyzer {
-  GameAnalyzer(this.engine, {this.depth = 12, this.isBook});
+  GameAnalyzer(
+    this.engine, {
+    this.depth = 12,
+    this.movetimeMs,
+    this.isBook,
+    this.isCancelled,
+  });
 
   final ChessEngine engine;
   final int depth;
 
+  /// Time per position; when set it replaces [depth] as the limit, which
+  /// keeps the speed predictable whichever engine is used.
+  final int? movetimeMs;
+
   /// Whether a position is a known opening position (for "Book" moves).
   final bool Function(Position)? isBook;
+
+  /// Checked before each position; when it returns true the analysis stops
+  /// with [AnalysisCancelled].
+  final bool Function()? isCancelled;
 
   Future<GameAnalysis> analyse(
     List<ReplayedMove> moves, {
@@ -171,14 +189,22 @@ class GameAnalyzer {
     final positions = [moves.first.before, for (final m in moves) m.after];
     final evals = <EngineEval?>[];
     final scores = <EngineScore>[];
+    final reached = <int>[];
     for (var i = 0; i < positions.length; i++) {
+      if (isCancelled?.call() ?? false) throw const AnalysisCancelled();
       final pos = positions[i];
       final terminal = terminalScore(pos);
       if (terminal != null) {
         evals.add(null);
         scores.add(terminal);
       } else {
-        final e = await engine.analyse(pos.fen, depth: depth, multiPv: 2);
+        final e = await engine.analyse(
+          pos.fen,
+          depth: depth,
+          movetimeMs: movetimeMs,
+          multiPv: 2,
+        );
+        reached.add(e.depth);
         evals.add(e);
         scores.add(e.score ?? const EngineScore.cp(0));
       }
@@ -236,6 +262,10 @@ class GameAnalyzer {
         ),
       );
     }
-    return GameAnalysis(moves: out, depth: depth);
+    // With a time limit, record the average depth the engine reached.
+    final shownDepth = movetimeMs == null || reached.isEmpty
+        ? depth
+        : (reached.reduce((a, b) => a + b) / reached.length).round();
+    return GameAnalysis(moves: out, depth: shownDepth);
   }
 }

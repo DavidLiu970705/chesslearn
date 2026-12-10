@@ -12,12 +12,12 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   late final AppState app = context.read<AppState>();
   late final _user = TextEditingController(text: app.settings.chessComUser);
-  late double _depth = app.settings.analysisDepth.toDouble();
+  late int _ms = app.settings.analysisMs;
 
   Future<void> _save() async {
     app.settings
       ..chessComUser = _user.text.trim()
-      ..analysisDepth = _depth.round();
+      ..analysisMs = _ms;
     await app.saveSettings();
     if (mounted) {
       ScaffoldMessenger.of(context)
@@ -40,13 +40,21 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
           const SizedBox(height: 16),
-          Text('對局分析深度：${_depth.round()}（越深越準、越慢）'),
-          Slider(
-            value: _depth,
-            min: 8,
-            max: 20,
-            divisions: 12,
-            onChanged: (v) => setState(() => _depth = v),
+          const Text('對局分析速度（每個局面給引擎的時間）'),
+          const SizedBox(height: 8),
+          SegmentedButton<int>(
+            segments: const [
+              ButtonSegment(value: 100, label: Text('快速 0.1 秒')),
+              ButtonSegment(value: 300, label: Text('標準 0.3 秒')),
+              ButtonSegment(value: 1000, label: Text('深入 1 秒')),
+            ],
+            selected: {_ms},
+            onSelectionChanged: (v) => setState(() => _ms = v.first),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            '一盤 40 回合約 80 個局面：快速約 10 秒、標準約 30 秒、深入約 1.5 分鐘。',
+            style: TextStyle(color: Colors.grey, fontSize: 12),
           ),
           const SizedBox(height: 16),
           FilledButton(onPressed: _save, child: const Text('儲存')),

@@ -39,6 +39,7 @@ abstract class ChessEngine {
   Future<EngineEval> analyse(
     String fen, {
     int? depth = 14,
+    int? movetimeMs,
     int multiPv = 1,
     void Function(EngineEval partial)? onProgress,
   });
@@ -148,10 +149,11 @@ class UciEngine implements ChessEngine {
   Future<EngineEval> analyse(
     String fen, {
     int? depth = 14,
+    int? movetimeMs,
     int multiPv = 1,
     void Function(EngineEval partial)? onProgress,
   }) {
-    final job = _Job(fen, depth, multiPv, onProgress);
+    final job = _Job(fen, depth, multiPv, onProgress)..movetimeMs = movetimeMs;
     _queue.add(job);
     _pump();
     return job.completer.future;
@@ -163,7 +165,13 @@ class UciEngine implements ChessEngine {
     _current = job;
     _send('setoption name MultiPV value ${job.multiPv}');
     _send('position fen ${job.fen}');
-    _send(job.depth == null ? 'go infinite' : 'go depth ${job.depth}');
+    _send(
+      job.movetimeMs != null
+          ? 'go movetime ${job.movetimeMs}'
+          : job.depth == null
+          ? 'go infinite'
+          : 'go depth ${job.depth}',
+    );
   }
 
   @override
@@ -193,6 +201,7 @@ class _Job {
 
   final String fen;
   final int? depth;
+  int? movetimeMs;
   final int multiPv;
   final bool whiteToMove;
   final void Function(EngineEval)? onProgress;

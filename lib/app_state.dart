@@ -20,7 +20,8 @@ Future<EcoDb> _parseEco(List<String> files) async => EcoDb.fromTsv(files);
 
 class Settings {
   String chessComUser = '';
-  int analysisDepth = 12;
+  /// Engine time per position in game analysis (milliseconds).
+  int analysisMs = 300;
   String selectedEngineId = builtinEngineId;
   int threads = defaultThreads();
   int hashMb = 256;
@@ -56,7 +57,7 @@ class AppState extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     settings
       ..chessComUser = prefs.getString('chessComUser') ?? ''
-      ..analysisDepth = prefs.getInt('analysisDepth') ?? 12
+      ..analysisMs = prefs.getInt('analysisMs') ?? 300
       ..selectedEngineId = prefs.getString('engine') ?? builtinEngineId
       ..threads = prefs.getInt('threads') ?? defaultThreads()
       ..hashMb = prefs.getInt('hashMb') ?? 256;
@@ -82,7 +83,7 @@ class AppState extends ChangeNotifier {
   Future<void> saveSettings() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('chessComUser', settings.chessComUser);
-    await prefs.setInt('analysisDepth', settings.analysisDepth);
+    await prefs.setInt('analysisMs', settings.analysisMs);
     await prefs.setString('engine', settings.selectedEngineId);
     await prefs.setInt('threads', settings.threads);
     await prefs.setInt('hashMb', settings.hashMb);
@@ -229,8 +230,21 @@ class AppState extends ChangeNotifier {
   Future<void> _saveGames() =>
       store.writeList('games', [for (final g in games) g.toJson()]);
 
+  bool _cancelRequested = false;
+
+  /// True while "analyse all" is working through the game list.
+  bool analysingAll = false;
+
+  /// Stops the running game analysis (and the rest of "analyse all").
+  void cancelAnalysis() {
+    if (analysingGameId == null && !analysingAll) return;
+    _cancelRequested = true;
+    _engine?.stop();
+  }
+
   Future<void> analyseGame(ImportedGame g) async {
     if (analysingGameId != null) return;
+    if (!analysingAll) _cancelRequested = false;
     analysingGameId = g.id;
     analysisProgress = 0;
     notifyListeners();
@@ -244,8 +258,9 @@ class AppState extends ChangeNotifier {
       final result =
           await GameAnalyzer(
             e,
-            depth: settings.analysisDepth,
+            movetimeMs: settings.analysisMs,
             isBook: db == null ? null : (p) => db.byPosition(p) != null,
+            isCancelled: () => _cancelRequested,
           ).analyse(
             moves,
             onProgress: (done, total) {
@@ -255,6 +270,8 @@ class AppState extends ChangeNotifier {
           );
       g.analysis = result..engine = e.name ?? selectedEngine.name;
       await _saveGames();
+    } on AnalysisCancelled {
+      // Stopped by the user: keep nothing for this game.
     } finally {
       analysingGameId = null;
       notifyListeners();
@@ -263,8 +280,19 @@ class AppState extends ChangeNotifier {
 
   /// Analyses every imported game that has no analysis yet, newest first.
   Future<void> analyseAll() async {
-    for (final g in [...games]) {
-      if (g.analysis == null) await analyseGame(g);
+    if (analysingAll) return;
+    analysingAll = true;
+    _cancelRequested = false;
+    notifyListeners();
+    try {
+      for (final g in [...games]) {
+        if (_cancelRequested) break;
+        if (g.analysis == null) await analyseGame(g);
+      }
+    } finally {
+      analysingAll = false;
+      _cancelRequested = false;
+      notifyListeners();
     }
   }
 

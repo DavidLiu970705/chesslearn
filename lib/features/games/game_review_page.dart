@@ -64,11 +64,17 @@ class _GameReviewPageState extends State<GameReviewPage> {
                       child: analysing
                           ? LinearProgressIndicator(value: app.analysisProgress)
                           : Text(
-                              '用 ${app.selectedEngine.name}（深度 ${app.settings.analysisDepth}）逐步分析，找出 Brilliant、Blunder 和轉折點',
+                              '用 ${app.selectedEngine.name}（每步 ${(app.settings.analysisMs / 1000).toStringAsFixed(1)} 秒）逐步分析，找出 Brilliant、Blunder 和轉折點',
                             ),
                     ),
                     const SizedBox(width: 12),
-                    if (!analysing)
+                    if (analysing)
+                      TextButton.icon(
+                        onPressed: app.cancelAnalysis,
+                        icon: const Icon(Icons.stop_circle_outlined),
+                        label: const Text('停止'),
+                      )
+                    else
                       FilledButton(
                         onPressed: app.analysingGameId == null
                             ? () => app.analyseGame(g).catchError((Object e) {

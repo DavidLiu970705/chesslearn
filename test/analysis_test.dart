@@ -19,6 +19,7 @@ class ScriptedEngine implements ChessEngine {
   Future<EngineEval> analyse(
     String fen, {
     int? depth = 14,
+    int? movetimeMs,
     int multiPv = 1,
     void Function(EngineEval)? onProgress,
   }) async {
