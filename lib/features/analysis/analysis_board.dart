@@ -496,12 +496,31 @@ class AnalysisBoardState extends State<AnalysisBoard> {
               ],
             );
           }
-          final boardSize = c.maxWidth.clamp(0.0, c.maxHeight * 0.55);
+          // Phones: the board stays put with the player rows around it;
+          // everything else scrolls under it, the nav bar stays at the bottom.
+          final boardSize = c.maxWidth.clamp(0.0, c.maxHeight * 0.5);
           return Column(
             children: [
               _engineStrip(compact: true),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: _playerBar(top: true),
+              ),
               SizedBox(width: boardSize, height: boardSize, child: board),
-              Expanded(child: panel),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: _playerBar(top: false),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Container(color: Palette.slate, child: panel),
+                ),
+              ),
+              // Clear of the phone's own navigation bar.
+              ColoredBox(
+                color: Palette.raised,
+                child: SafeArea(top: false, child: _navBar(onVariation)),
+              ),
             ],
           );
         },
@@ -780,9 +799,13 @@ class AnalysisBoardState extends State<AnalysisBoard> {
     final hasReview =
         widget.analysis != null && widget.analysis!.moves.isNotEmpty;
     final showSummary = summary != null && _showSummary;
+    // On phones the panel sits in a scroll view: no flexible parts.
+    Widget fill(Widget w, double h) =>
+        wide ? Expanded(child: w) : SizedBox(height: h, child: w);
     return Container(
       color: Palette.slate,
       child: Column(
+        mainAxisSize: wide ? MainAxisSize.max : MainAxisSize.min,
         children: [
           if (summary != null)
             Padding(
@@ -810,12 +833,18 @@ class AnalysisBoardState extends State<AnalysisBoard> {
               ),
             ),
           if (showSummary) ...[
-            Expanded(
-              child: SingleChildScrollView(
+            if (wide)
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                  child: summary,
+                ),
+              )
+            else
+              Padding(
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
                 child: summary,
               ),
-            ),
             if (hasReview)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
@@ -835,7 +864,7 @@ class AnalysisBoardState extends State<AnalysisBoard> {
           ] else ...[
             if (wide) _engineStrip(compact: false),
             _coach(onVariation),
-            if (hasReview && !onVariation)
+            if (wide && hasReview && !onVariation)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
                 child: SizedBox(
@@ -849,7 +878,7 @@ class AnalysisBoardState extends State<AnalysisBoard> {
                 ),
               ),
             const Divider(height: 1),
-            Expanded(child: _moveTable()),
+            fill(_moveTable(), 320),
             if (hasReview)
               SizedBox(
                 height: 72,
@@ -881,7 +910,7 @@ class AnalysisBoardState extends State<AnalysisBoard> {
                 ),
               ),
           ],
-          _navBar(onVariation),
+          if (wide) _navBar(onVariation),
         ],
       ),
     );
