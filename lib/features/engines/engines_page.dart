@@ -113,7 +113,10 @@ class _InstalledTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = context.read<AppState>();
     final e = engine;
-    final sub = e.isBuiltin
+    final bundled = e.id == 'android-stockfish';
+    final sub = bundled
+        ? 'Stockfish 官方 Android 版，已內建在 App 裡，可用多執行緒'
+        : e.isBuiltin
         ? '不用下載，但只能用 1 個執行緒，比較慢；建議下載 Stockfish 19'
         : e.isCustom
         ? e.path
@@ -129,7 +132,7 @@ class _InstalledTile extends StatelessWidget {
         style: const TextStyle(color: Palette.muted, fontSize: 12),
       ),
       onTap: () => app.selectEngine(e.id),
-      trailing: e.isBuiltin
+      trailing: e.isBuiltin || bundled
           ? null
           : IconButton(
               tooltip: e.isCustom ? '從清單移除' : '刪除',

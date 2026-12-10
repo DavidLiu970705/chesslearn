@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
+import 'dart:io' show File, Platform;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show MethodChannel, rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/analysis/game_analysis.dart';
@@ -121,6 +121,7 @@ class AppState extends ChangeNotifier {
     ];
 
     unawaited(_ensureDesktopStockfish());
+    await _findAndroidStockfish();
 
     games = [
       for (final j in await store.readList('games')) ImportedGame.fromJson(j),
@@ -190,7 +191,35 @@ class AppState extends ChangeNotifier {
   List<InstalledEngine> installedEngines = [];
 
   /// Every engine the user can pick, built-in first.
-  List<InstalledEngine> get engines => [builtinEngine, ...installedEngines];
+  List<InstalledEngine> get engines => [
+    builtinEngine,
+    ?_androidStockfish,
+    ...installedEngines,
+  ];
+
+  /// Official Stockfish bundled in the Android app as an executable.
+  InstalledEngine? _androidStockfish;
+
+  Future<void> _findAndroidStockfish() async {
+    if (!Platform.isAndroid) return;
+    try {
+      final dir = await const MethodChannel('chesslearn/native')
+          .invokeMethod<String>('nativeLibraryDir');
+      final path = '$dir/libstockfish.so';
+      if (dir == null || !File(path).existsSync()) return;
+      _androidStockfish = InstalledEngine(
+        id: 'android-stockfish',
+        name: 'Stockfish 19',
+        path: path,
+        version: '19',
+      );
+      // The official build is newer and stronger than the in-app one.
+      if (settings.selectedEngineId == builtinEngineId) {
+        await selectEngine(_androidStockfish!.id);
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
 
   InstalledEngine get selectedEngine => engines.firstWhere(
     (e) => e.id == settings.selectedEngineId,
@@ -252,7 +281,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> removeEngine(InstalledEngine e) async {
-    if (e.isBuiltin) return;
+    if (e.isBuiltin || e.id == 'android-stockfish') return;
     if (settings.selectedEngineId == e.id) {
       settings.selectedEngineId = builtinEngineId;
       await _restartEngine();

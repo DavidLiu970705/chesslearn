@@ -19,7 +19,10 @@ Future<ChessEngine> createEngine({
 }) async {
   if (binaryPath != null &&
       binaryPath.isNotEmpty &&
-      (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+      (Platform.isWindows ||
+          Platform.isLinux ||
+          Platform.isMacOS ||
+          Platform.isAndroid)) {
     final p = await Process.start(
       binaryPath,
       const [],

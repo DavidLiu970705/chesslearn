@@ -46,3 +46,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Official Stockfish Android build (~100 MB), fetched by tool/fetch_android_stockfish.ps1
+/android/app/src/main/jniLibs/arm64-v8a/libstockfish.so

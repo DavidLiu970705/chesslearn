@@ -29,6 +29,14 @@ android {
         versionName = flutter.versionName
     }
 
+    // Stockfish ships as an executable in jniLibs; it must be extracted to
+    // disk to run as a process.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
