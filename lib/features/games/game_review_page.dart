@@ -245,7 +245,134 @@ class _Report extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) =>
+        c.maxWidth < 560 ? _phone(context) : _desktop(context),
+  );
+
+  /// Phone summary: a coach line, then players, accuracy and the move
+  /// classes as rows with the white count left and black count right.
+  Widget _phone(BuildContext context) {
+    final w = analysis.side(Side.white);
+    final b = analysis.side(Side.black);
+    final winner = switch (game.result) {
+      GameResult.win => game.userColor,
+      GameResult.loss => game.userColor.opposite,
+      GameResult.draw => null,
+    };
+    final line = switch (winner) {
+      Side.white => '白方這盤贏得漂亮。',
+      Side.black => '黑方這盤贏得漂亮。',
+      null => '雙方戰成和棋。',
+    };
+    const labelW = 76.0;
+    Widget row(String label, Widget a, Widget mid, Widget z, {double h = 54}) =>
+        SizedBox(
+          height: h,
+          child: Row(
+            children: [
+              SizedBox(
+                width: labelW,
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Expanded(child: Center(child: a)),
+              SizedBox(width: 44, child: Center(child: mid)),
+              Expanded(child: Center(child: z)),
+            ],
+          ),
+        );
+    Widget avatar(String name, Side s) => Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: winner == s ? const Color(0xFF81B64C) : Colors.white,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: PlayerAvatar(name, size: 64),
+    );
+    Widget acc(SideSummary s, bool light) => Container(
+      width: 104,
+      height: 50,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: light ? const Color(0xFFEFEFEF) : const Color(0xFF4A4846),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        s.accuracy.toStringAsFixed(1),
+        style: TextStyle(
+          fontFamily: AppFonts.numerals,
+          fontSize: 28,
+          fontWeight: FontWeight.w800,
+          color: light ? const Color(0xFF262421) : Colors.white,
+        ),
+      ),
+    );
+    Widget count(SideSummary s, MoveClass cls) => Text(
+      '${s.count(cls)}',
+      style: TextStyle(
+        fontFamily: AppFonts.numerals,
+        fontSize: 26,
+        fontWeight: FontWeight.w800,
+        color: moveClassColor(cls),
+      ),
+    );
+    Widget name(String n) => Text(
+      n,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Text(
+            line,
+            style: const TextStyle(color: Color(0xFF262421), fontSize: 16),
+          ),
+        ),
+        const SizedBox(height: 14),
+        row('', name(game.white), const SizedBox(), name(game.black), h: 26),
+        row(
+          '棋手',
+          avatar(game.white, Side.white),
+          const SizedBox(),
+          avatar(game.black, Side.black),
+          h: 84,
+        ),
+        row('精度', acc(w, true), const SizedBox(), acc(b, false), h: 66),
+        row(
+          '評分',
+          Text('${w.estimatedRating}', style: const TextStyle(fontSize: 16)),
+          const SizedBox(),
+          Text('${b.estimatedRating}', style: const TextStyle(fontSize: 16)),
+          h: 34,
+        ),
+        const Divider(height: 18),
+        for (final cls in _shown)
+          row(
+            cls.label,
+            count(w, cls),
+            MoveClassDot(cls, size: 34),
+            count(b, cls),
+          ),
+        ..._timeRows(labelW),
+      ],
+    );
+  }
+
+  Widget _desktop(BuildContext context) {
     final w = analysis.side(Side.white);
     final b = analysis.side(Side.black);
     Widget sideHead(String name, SideSummary s, bool me) => Expanded(

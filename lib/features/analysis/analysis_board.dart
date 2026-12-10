@@ -496,34 +496,222 @@ class AnalysisBoardState extends State<AnalysisBoard> {
               ],
             );
           }
-          // Phones: the board stays put with the player rows around it;
-          // everything else scrolls under it, the nav bar stays at the bottom.
-          final boardSize = c.maxWidth.clamp(0.0, c.maxHeight * 0.5);
-          return Column(
-            children: [
-              _engineStrip(compact: true),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: _playerBar(top: true),
-              ),
-              SizedBox(width: boardSize, height: boardSize, child: board),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: _playerBar(top: false),
-              ),
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Container(color: Palette.slate, child: panel),
-                ),
-              ),
-              // Clear of the phone's own navigation bar.
-              ColoredBox(
-                color: Palette.raised,
-                child: SafeArea(top: false, child: _navBar(onVariation)),
-              ),
-            ],
-          );
+          return _phoneLayout(board, onVariation);
         },
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // Phone layout: coach bubble over the board, a strip of moves under it
+  // and big actions at the bottom; the game summary is its own screen.
+
+  final _stripKey = GlobalKey();
+
+  Widget _phoneLayout(Widget board, bool onVariation) {
+    final hasReview =
+        widget.analysis != null && widget.analysis!.moves.isNotEmpty;
+    if (widget.summary != null && _showSummary) {
+      return Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (hasReview)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: SizedBox(
+                        height: 96,
+                        child: _EvalGraph(
+                          analysis: widget.analysis!,
+                          ply: -1,
+                          onTap: (p) {
+                            setState(() => _showSummary = false);
+                            _goToPly(p);
+                          },
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  widget.summary!,
+                ],
+              ),
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+              child: _bigGreen(
+                _current.isRoot ? '開始回顧' : '繼續回顧',
+                hasReview
+                    ? () {
+                        setState(() => _showSummary = false);
+                        if (_current.isRoot) _goToPly(1);
+                      }
+                    : null,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return Column(
+      children: [
+        if (!hasReview) _engineStrip(compact: true),
+        _coach(onVariation),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, c) {
+              final size = math.min(c.maxWidth, c.maxHeight - 52);
+              return Column(
+                children: [
+                  SizedBox(width: size, height: size, child: board),
+                  _moveStrip(),
+                ],
+              );
+            },
+          ),
+        ),
+        ColoredBox(
+          color: Palette.raised,
+          child: SafeArea(
+            top: false,
+            child: _navBar(onVariation, summaryButton: true),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _bigGreen(String label, VoidCallback? onPressed, {bool hold = false}) {
+    final button = SizedBox(
+      height: 54,
+      child: FilledButton(
+        style: FilledButton.styleFrom(
+          backgroundColor: const Color(0xFF81B64C),
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+        ),
+        onPressed: onPressed == null
+            ? null
+            : () {
+                if (!_held) onPressed();
+                _held = false;
+              },
+        child: Text(label),
+      ),
+    );
+    if (!hold || onPressed == null) return button;
+    return Listener(
+      onPointerDown: (_) => _startHold(onPressed),
+      onPointerUp: (_) => _stopHold(),
+      onPointerCancel: (_) => _stopHold(),
+      child: button,
+    );
+  }
+
+  /// The current line as a sideways strip of moves, with arrows to step.
+  Widget _moveStrip() {
+    final line = <MoveNode>[];
+    for (MoveNode? n = _current; n != null && !n.isRoot; n = n.parent) {
+      line.insert(0, n);
+    }
+    for (var n = _current; n.children.isNotEmpty;) {
+      n = n.children.first;
+      line.add(n);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _stripKey.currentContext;
+      if (ctx != null && ctx.mounted) {
+        Scrollable.ensureVisible(
+          ctx,
+          alignment: 0.5,
+          duration: const Duration(milliseconds: 150),
+        );
+      }
+    });
+    Widget arrow(IconData i, VoidCallback? f) => Listener(
+      onPointerDown: f == null ? null : (_) => _startHold(f),
+      onPointerUp: (_) => _stopHold(),
+      onPointerCancel: (_) => _stopHold(),
+      child: IconButton(
+        icon: Icon(i, size: 30),
+        onPressed: f == null
+            ? null
+            : () {
+                if (!_held) f();
+                _held = false;
+              },
+      ),
+    );
+    return SizedBox(
+      height: 52,
+      child: Row(
+        children: [
+          arrow(Icons.chevron_left, _current.parent == null ? null : _prev),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final n in line) ...[
+                    if (n.mover == Side.white || n == line.first)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 10, right: 4),
+                        child: Text(
+                          n.mover == Side.white
+                              ? '${(n.ply + 1) ~/ 2}.'
+                              : '${(n.ply + 1) ~/ 2}...',
+                          style: const TextStyle(
+                            color: Palette.muted,
+                            fontSize: 17,
+                          ),
+                        ),
+                      ),
+                    InkWell(
+                      key: n == _current ? _stripKey : null,
+                      onTap: () => goTo(n),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 6,
+                        ),
+                        decoration: n == _current
+                            ? BoxDecoration(
+                                color: Palette.raised,
+                                borderRadius: BorderRadius.circular(4),
+                                border: const Border(
+                                  bottom: BorderSide(
+                                    color: Palette.muted,
+                                    width: 2,
+                                  ),
+                                ),
+                              )
+                            : null,
+                        child: Text(
+                          n.san,
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: n == _current ? null : Palette.muted,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          arrow(Icons.chevron_right, _current.children.isEmpty ? null : _next),
+        ],
       ),
     );
   }
@@ -1426,7 +1614,7 @@ class AnalysisBoardState extends State<AnalysisBoard> {
     );
   }
 
-  Widget _navBar(bool onVariation) {
+  Widget _navBar(bool onVariation, {bool summaryButton = false}) {
     Widget b(IconData i, String tip, VoidCallback? f) => Expanded(
       child: IconButton(tooltip: tip, onPressed: f, icon: Icon(i)),
     );
@@ -1453,6 +1641,8 @@ class AnalysisBoardState extends State<AnalysisBoard> {
       color: Palette.raised,
       child: Row(
         children: [
+          if (summaryButton && widget.summary != null)
+            b(Icons.insights, '總結', () => setState(() => _showSummary = true)),
           b(Icons.first_page, '開頭', _first),
           held(
             Icons.chevron_left,
