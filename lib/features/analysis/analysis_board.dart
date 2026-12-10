@@ -639,7 +639,7 @@ class AnalysisBoardState extends State<AnalysisBoard> {
               size,
               size,
             );
-            return _AnimatedBadge(
+            return ReviewBadge(
               // A new move restarts the animation.
               key: ObjectKey(_current),
               cls: c,
@@ -1298,8 +1298,8 @@ class _EvalBar extends StatelessWidget {
 /// The review badge of the last move. Brilliant and Great moves get an
 /// entrance: the badge first fills the whole square, then flies up to the
 /// square's corner and shrinks to its normal size. Other moves just pop in.
-class _AnimatedBadge extends StatefulWidget {
-  const _AnimatedBadge({
+class ReviewBadge extends StatefulWidget {
+  const ReviewBadge({
     super.key,
     required this.cls,
     required this.square,
@@ -1310,135 +1310,72 @@ class _AnimatedBadge extends StatefulWidget {
   final Rect corner;
 
   @override
-  State<_AnimatedBadge> createState() => _AnimatedBadgeState();
+  State<ReviewBadge> createState() => ReviewBadgeState();
 }
 
-class _AnimatedBadgeState extends State<_AnimatedBadge> {
+class ReviewBadgeState extends State<ReviewBadge> {
   @override
   Widget build(BuildContext context) {
-    // Wait for the piece to land (board move animation) before appearing.
-    const land = Duration(milliseconds: 230);
     final corner = widget.corner;
     if (!widget.cls.isHighlight) {
+      // Ordinary moves: the badge is simply there, no animation.
       return Stack(
         children: [
           Positioned.fromRect(
             rect: corner,
-            // Ordinary moves: no animation, the badge just appears once the
-            // piece has landed.
-            child: MoveClassDot(
-              widget.cls,
-              size: corner.width,
-            ).animate().fadeIn(delay: land, duration: 1.ms),
+            child: MoveClassDot(widget.cls, size: corner.width),
           ),
         ],
       );
     }
-    // Brilliant / Great: a bare, light glyph ("!!" / "!") springs in over
-    // the whole square with no badge around it. While it flies up to the
-    // corner and shrinks, it darkens and turns into the normal badge.
-    final big = widget.square.deflate(widget.square.width * 0.04);
+    // Brilliant / Great, starting at once: the square fills with the class
+    // colour, a big white "!!" / "!" sits on it and a white name tag pops up
+    // over its top edge. Then the glyph shrinks into the corner badge.
+    final sq = widget.square;
+    const hold = Duration(milliseconds: 520);
+    const flight = Duration(milliseconds: 300);
+    final color = moveClassColor(widget.cls);
+    final glyph = widget.cls == MoveClass.brilliant ? '!!' : '!';
+    final big = Rect.fromCenter(
+      center: sq.center.translate(0, sq.height * 0.1),
+      width: sq.width * 0.62,
+      height: sq.height * 0.62,
+    );
     final fly = corner.center - big.center;
     final shrink = corner.width / big.width;
-    const hold = Duration(milliseconds: 1250);
-    const flight = Duration(milliseconds: 520);
-    final color = moveClassColor(widget.cls);
-    final dark = Color.lerp(color, Colors.black, 0.3)!;
-    final glyph = widget.cls == MoveClass.brilliant ? '!!' : '!';
     final bare = Center(
-      child: FittedBox(
-        child: Text(
-          glyph,
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.92),
-            fontFamily: AppFonts.numerals,
-            fontSize: big.width * (glyph.length > 1 ? 0.62 : 0.7),
-            fontWeight: FontWeight.w900,
-            letterSpacing: -big.width * 0.02,
-            height: 1,
-            shadows: [
-              Shadow(
-                color: dark.withValues(alpha: 0.8),
-                offset: Offset(big.width * 0.02, big.width * 0.035),
-              ),
-            ],
-          ),
+      child: Text(
+        glyph,
+        style: TextStyle(
+          color: Colors.white,
+          fontFamily: AppFonts.numerals,
+          fontSize: big.height * 0.95,
+          fontWeight: FontWeight.w900,
+          letterSpacing: big.width * 0.04,
+          height: 1,
         ),
       ),
     );
-    final sq = widget.square;
-    // Name tag ("Brilliant" / "Great") that pops up over the square's top
-    // edge while the big glyph is shown.
-    final tagH = (sq.height * 0.3).clamp(16.0, 30.0);
-    final tag = Rect.fromCenter(
-      // Kept inside the board on the top rank.
-      center: Offset(sq.center.dx, math.max(sq.top + tagH * 0.15, tagH * 0.55)),
-      width: sq.width * 1.3,
-      height: tagH,
+    // White pill with the name in the class colour, over the top edge and
+    // reaching past the square's right side; kept on the board.
+    final tagH = (sq.height * 0.46).clamp(18.0, 44.0);
+    final tagW = sq.width * 1.36;
+    final boardW = sq.width * 8;
+    final tag = Rect.fromLTWH(
+      (sq.left + sq.width * 0.26).clamp(0.0, boardW - tagW),
+      (sq.top - tagH * 0.3).clamp(0.0, boardW - tagH),
+      tagW,
+      tagH,
     );
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        // The square glows in the class colour, then settles back to the
-        // normal last-move tint.
         Positioned.fromRect(
           rect: sq,
-          child: ColoredBox(color: color.withValues(alpha: 0.55))
+          child: ColoredBox(color: color.withValues(alpha: 0.62))
               .animate()
-              .fadeIn(delay: land, duration: 150.ms)
+              .fadeIn(duration: 90.ms)
               .fadeOut(delay: hold, duration: flight),
-        ),
-        Positioned.fromRect(
-          rect: tag,
-          child: Center(
-            child:
-                Container(
-                      padding: EdgeInsets.symmetric(horizontal: tagH * 0.45),
-                      height: tagH,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: BorderRadius.circular(tagH / 2),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x55000000),
-                            blurRadius: 4,
-                            offset: Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: Text(
-                        widget.cls.label,
-                        maxLines: 1,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          fontSize: tagH * 0.58,
-                          height: 1,
-                          shadows: [
-                            Shadow(color: dark, offset: const Offset(0, 1)),
-                          ],
-                        ),
-                      ),
-                    )
-                    .animate()
-                    .fadeIn(delay: land + 80.ms, duration: 120.ms)
-                    .scaleXY(
-                      begin: 0.4,
-                      end: 1,
-                      delay: land + 80.ms,
-                      duration: 450.ms,
-                      curve: Curves.easeOutBack,
-                    )
-                    .moveY(
-                      begin: tagH * 0.5,
-                      end: 0,
-                      delay: land + 80.ms,
-                      duration: 450.ms,
-                      curve: Curves.easeOutBack,
-                    )
-                    .fadeOut(delay: hold, duration: flight * 0.5),
-          ),
         ),
         Positioned.fromRect(
           rect: big,
@@ -1446,47 +1383,29 @@ class _AnimatedBadgeState extends State<_AnimatedBadge> {
               Stack(
                     fit: StackFit.expand,
                     children: [
-                      // Bare glyph: visible while it covers the square,
-                      // fades out as the flight begins.
-                      bare
-                          .animate()
-                          .shimmer(
-                            delay: land + 250.ms,
-                            duration: 650.ms,
-                            color: Colors.white.withValues(alpha: 0.7),
-                          )
-                          .fadeOut(
-                            delay: hold,
-                            duration: flight * 0.6,
-                            curve: Curves.easeIn,
-                          ),
-                      // The badge appears (deeper colour, circle and border)
-                      // during the flight.
+                      bare.animate().fadeOut(
+                        delay: hold,
+                        duration: flight * 0.5,
+                      ),
                       MoveClassDot(
                         widget.cls,
                         size: big.width,
-                      ).animate().fadeIn(
-                        delay: hold + flight * 0.15,
-                        duration: flight * 0.55,
-                        curve: Curves.easeOut,
-                      ),
+                      ).animate().fadeIn(delay: hold, duration: flight * 0.5),
                     ],
                   )
                   .animate()
-                  .fadeIn(delay: land, duration: 120.ms)
                   .scaleXY(
-                    begin: 0.3,
+                    begin: 0.5,
                     end: 1,
-                    delay: land,
-                    duration: 700.ms,
-                    curve: Curves.elasticOut,
+                    duration: 260.ms,
+                    curve: Curves.easeOutBack,
                   )
                   .scaleXY(
                     begin: 1,
                     end: shrink,
                     delay: hold,
                     duration: flight,
-                    curve: Curves.easeInOutBack,
+                    curve: Curves.easeInCubic,
                   )
                   .move(
                     begin: Offset.zero,
@@ -1495,6 +1414,49 @@ class _AnimatedBadgeState extends State<_AnimatedBadge> {
                     duration: flight,
                     curve: Curves.easeInOutCubic,
                   ),
+        ),
+        Positioned.fromRect(
+          rect: tag,
+          child:
+              Container(
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(tagH / 2),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x40000000),
+                          blurRadius: 6,
+                          offset: Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: tagH * 0.35),
+                        child: Text(
+                          widget.cls.label,
+                          maxLines: 1,
+                          style: TextStyle(
+                            color: color,
+                            fontWeight: FontWeight.w900,
+                            fontSize: tagH * 0.62,
+                            height: 1,
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                  .animate()
+                  .fadeIn(duration: 90.ms)
+                  .scaleXY(
+                    begin: 0.6,
+                    end: 1,
+                    duration: 260.ms,
+                    curve: Curves.easeOutBack,
+                  )
+                  .fadeOut(delay: hold, duration: flight * 0.6),
         ),
       ],
     );

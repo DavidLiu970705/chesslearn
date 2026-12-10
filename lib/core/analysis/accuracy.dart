@@ -190,6 +190,10 @@ bool isSacrifice({
   required Position after,
   required List<String> pvAfter,
   Move? move,
+
+  /// The position before the opponent's last move (opponent to move).
+  /// A piece already hanging there was given up earlier, not by this move.
+  Position? previous,
   int threshold = 2,
   int plies = 6,
 }) {
@@ -206,7 +210,29 @@ bool isSacrifice({
     }
   }
 
-  // 2. The opponent takes material at once in the main line and the mover
+  // 2. Another piece is left hanging (worth at least a minor piece net),
+  //    typically one the opponent cannot take because of a tactic, like a
+  //    rook left en prise because taking it allows a back-rank mate.
+  if (move is NormalMove) {
+    for (final (sq, piece) in after.board.pieces) {
+      if (piece.color != mover ||
+          piece.role == Role.pawn ||
+          piece.role == Role.king ||
+          sq == move.to) {
+        continue;
+      }
+      final net = (now - start) - _captureGain(after, sq);
+      if (net > -3) continue;
+      final prev = previous;
+      final wasHanging =
+          prev != null &&
+          prev.board.pieceAt(sq) == piece &&
+          _captureGain(prev, sq) >= 3;
+      if (!wasHanging) return true;
+    }
+  }
+
+  // 3. The opponent takes material at once in the main line and the mover
   //    is still down once the exchanges are over (the next move in the line
   //    is not a capture), so a trade in progress is not a sacrifice. Later
   //    moves of a long line are ignored: they are the engine's guesses, not

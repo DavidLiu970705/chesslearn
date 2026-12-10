@@ -26,6 +26,19 @@ class _GameReviewPageState extends State<GameReviewPage> {
   late final MoveTree _tree = MoveTree.fromSans(widget.game.sans);
 
   @override
+  void initState() {
+    super.initState();
+    // A review made with older classification rules is redone right away.
+    final app = context.read<AppState>();
+    if ((widget.game.analysis?.isStale ?? false) &&
+        app.analysingGameId == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) app.analyseGame(widget.game).catchError((Object _) {});
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final g = widget.game;

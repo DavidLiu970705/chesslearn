@@ -109,7 +109,20 @@ class SideSummary {
 }
 
 class GameAnalysis {
-  GameAnalysis({required this.moves, required this.depth, this.engine});
+  GameAnalysis({
+    required this.moves,
+    required this.depth,
+    this.engine,
+    this.rules = classifierVersion,
+  });
+
+  /// Bump when the move classification rules change, so older reviews are
+  /// known to be stale and get analysed again.
+  static const classifierVersion = 2;
+
+  /// Classifier version this review was made with (1 for old reviews).
+  final int rules;
+  bool get isStale => rules < classifierVersion;
 
   final List<AnalyzedMove> moves;
   final int depth;
@@ -125,12 +138,14 @@ class GameAnalysis {
   Map<String, dynamic> toJson() => {
     'depth': depth,
     'engine': engine,
+    'rules': rules,
     'moves': [for (final m in moves) m.toJson()],
   };
 
   factory GameAnalysis.fromJson(Map<String, dynamic> j) => GameAnalysis(
     depth: j['depth'] as int,
     engine: j['engine'] as String?,
+    rules: j['rules'] as int? ?? 1,
     moves: [
       for (final m in j['moves'] as List)
         AnalyzedMove.fromJson(m as Map<String, dynamic>),
@@ -246,6 +261,7 @@ class GameAnalyzer {
             before: m.before,
             after: m.after,
             move: Move.parse(m.uci),
+            previous: i > 0 ? moves[i - 1].before : null,
             pvAfter: evals[i + 1]?.lines.firstOrNull?.pv ?? const [],
           ),
           opponentJustErred:

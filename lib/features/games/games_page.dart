@@ -45,7 +45,9 @@ class _GamesPageState extends State<GamesPage> {
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
-    final unanalysed = app.games.where((g) => g.analysis == null).length;
+    final unanalysed = app.games
+        .where((g) => g.analysis == null || g.analysis!.isStale)
+        .length;
     return Scaffold(
       appBar: AppBar(title: const Text('我的對局')),
       body: Column(

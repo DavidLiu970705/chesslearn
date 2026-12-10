@@ -326,7 +326,7 @@ class AppState extends ChangeNotifier {
     try {
       for (final g in [...games]) {
         if (_cancelRequested) break;
-        if (g.analysis == null) await analyseGame(g);
+        if (g.analysis == null || g.analysis!.isStale) await analyseGame(g);
       }
     } finally {
       analysingAll = false;
