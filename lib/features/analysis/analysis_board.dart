@@ -1,7 +1,8 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:dartchess/dartchess.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -1144,73 +1145,95 @@ class _AnimatedBadge extends StatefulWidget {
   State<_AnimatedBadge> createState() => _AnimatedBadgeState();
 }
 
-class _AnimatedBadgeState extends State<_AnimatedBadge>
-    with SingleTickerProviderStateMixin {
-  late final bool _grand = widget.cls.isHighlight;
-  late final _c = AnimationController(
-    vsync: this,
-    duration: Duration(milliseconds: _grand ? 1100 : 380),
-  )..forward();
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
+class _AnimatedBadgeState extends State<_AnimatedBadge> {
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _c,
-      builder: (context, _) {
-        final t = _c.value;
-        Rect rect;
-        double opacity;
-        if (_grand) {
-          // 0–0.18: wait for the piece to land. 0.18–0.40: grow over the
-          // square. 0.40–0.62: hold. 0.62–1: fly to the corner and shrink.
-          final big = widget.square.deflate(widget.square.width * 0.08);
-          if (t < 0.18) {
-            return const SizedBox.shrink();
-          } else if (t < 0.40) {
-            final k = Curves.easeOutBack.transform((t - 0.18) / 0.22);
-            rect = Rect.fromCenter(
-              center: big.center,
-              width: big.width * (0.4 + 0.6 * k),
-              height: big.height * (0.4 + 0.6 * k),
-            );
-            opacity = ((t - 0.18) / 0.1).clamp(0.0, 1.0);
-          } else if (t < 0.62) {
-            rect = big;
-            opacity = 1;
-          } else {
-            final k = Curves.easeInOutCubic.transform((t - 0.62) / 0.38);
-            rect = Rect.lerp(big, widget.corner, k)!;
-            opacity = 1;
-          }
-        } else {
-          final k = t < 0.45
-              ? 0.0
-              : Curves.easeOutBack.transform((t - 0.45) / 0.55);
-          rect = Rect.fromCenter(
-            center: widget.corner.center,
-            width: widget.corner.width * k,
-            height: widget.corner.height * k,
-          );
-          opacity = k.clamp(0.0, 1.0);
-        }
-        return Stack(
-          children: [
-            Positioned.fromRect(
-              rect: rect,
-              child: Opacity(
-                opacity: opacity,
-                child: FittedBox(child: MoveClassDot(widget.cls, size: 40)),
+    // Wait for the piece to land (board move animation) before appearing.
+    const land = Duration(milliseconds: 230);
+    final corner = widget.corner;
+    if (!widget.cls.isHighlight) {
+      return Stack(
+        children: [
+          Positioned.fromRect(
+            rect: corner,
+            child: MoveClassDot(widget.cls, size: corner.width)
+                .animate()
+                .fadeIn(delay: land, duration: 120.ms)
+                .scaleXY(
+                  begin: 0.2,
+                  end: 1,
+                  delay: land,
+                  duration: 650.ms,
+                  curve: Curves.elasticOut,
+                ),
+          ),
+        ],
+      );
+    }
+    // Brilliant / Great: spring in over the whole square, glow, then fly up
+    // to the corner and settle into the normal badge.
+    final big = widget.square.deflate(widget.square.width * 0.06);
+    final fly = corner.center - big.center;
+    final shrink = corner.width / big.width;
+    const hold = Duration(milliseconds: 950);
+    const flight = Duration(milliseconds: 520);
+    final color = moveClassColor(widget.cls);
+    return Stack(
+      children: [
+        // Soft ring that bursts outward as the badge appears.
+        Positioned.fromRect(
+          rect: big,
+          child:
+              DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: color, width: big.width * 0.06),
+                    ),
+                  )
+                  .animate()
+                  .fadeIn(delay: land, duration: 80.ms)
+                  .scaleXY(
+                    begin: 0.6,
+                    end: 1.5,
+                    delay: land,
+                    duration: 600.ms,
+                    curve: Curves.easeOutCubic,
+                  )
+                  .fadeOut(delay: land + 150.ms, duration: 450.ms),
+        ),
+        Positioned.fromRect(
+          rect: big,
+          child: MoveClassDot(widget.cls, size: big.width)
+              .animate()
+              .fadeIn(delay: land, duration: 120.ms)
+              .scaleXY(
+                begin: 0.3,
+                end: 1,
+                delay: land,
+                duration: 700.ms,
+                curve: Curves.elasticOut,
+              )
+              .shimmer(
+                delay: land + 250.ms,
+                duration: 650.ms,
+                color: Colors.white.withValues(alpha: 0.55),
+              )
+              .scaleXY(
+                begin: 1,
+                end: shrink,
+                delay: hold,
+                duration: flight,
+                curve: Curves.easeInOutBack,
+              )
+              .move(
+                begin: Offset.zero,
+                end: fly,
+                delay: hold,
+                duration: flight,
+                curve: Curves.easeInOutCubic,
               ),
-            ),
-          ],
-        );
-      },
+        ),
+      ],
     );
   }
 }

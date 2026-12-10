@@ -119,7 +119,7 @@ class _BoardViewState extends State<BoardView> {
 
 final _settings = ChessboardSettings(
   enablePremoves: false,
-  animationDuration: const Duration(milliseconds: 200),
+  animationDuration: const Duration(milliseconds: 260),
   colorScheme: boardColors,
   borderRadius: const BorderRadius.all(Radius.circular(6)),
 );
