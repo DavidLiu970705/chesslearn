@@ -1626,18 +1626,9 @@ class ReviewBadgeState extends State<ReviewBadge> {
     );
     final fly = corner.center - big.center;
     final shrink = corner.width / big.width;
-    final bare = Center(
-      child: Text(
-        glyph,
-        style: TextStyle(
-          color: Colors.white,
-          fontFamily: AppFonts.numerals,
-          fontSize: big.height * 0.95,
-          fontWeight: FontWeight.w900,
-          letterSpacing: big.width * 0.04,
-          height: 1,
-        ),
-      ),
+    final bare = CustomPaint(
+      size: big.size,
+      painter: _BangPainter(glyph.length),
     );
     // White pill with the name in the class colour, over the top edge and
     // reaching past the square's right side; kept on the board.
@@ -1921,4 +1912,42 @@ class _TimeGraph extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Big white exclamation marks for the highlight animation: thick bars with
+/// rounded corners over a square dot, with a soft dark shadow.
+class _BangPainter extends CustomPainter {
+  const _BangPainter(this.count);
+  final int count;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final h = size.height * 0.92;
+    final w = h * 0.24;
+    final gap = h * 0.1;
+    final total = count * w + (count - 1) * gap;
+    var x = (size.width - total) / 2;
+    final top = (size.height - h) / 2;
+    final path = Path();
+    for (var i = 0; i < count; i++) {
+      final r = Radius.circular(w * 0.28);
+      path.addRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(x, top, w, h * 0.66), r),
+      );
+      path.addRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(x, top + h - w, w, w), r),
+      );
+      x += w + gap;
+    }
+    canvas.drawPath(
+      path.shift(Offset(w * 0.06, w * 0.12)),
+      Paint()
+        ..color = const Color(0x55000000)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.12),
+    );
+    canvas.drawPath(path, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(_BangPainter old) => old.count != count;
 }
