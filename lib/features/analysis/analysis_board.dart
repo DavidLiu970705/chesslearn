@@ -600,15 +600,14 @@ class AnalysisBoardState extends State<AnalysisBoard> {
 
   Widget _bigGreen(String label, VoidCallback? onPressed, {bool hold = false}) {
     final button = SizedBox(
-      height: 54,
+      width: double.infinity,
+      height: 50,
       child: FilledButton(
         style: FilledButton.styleFrom(
-          backgroundColor: const Color(0xFF81B64C),
-          foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
-          textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+          textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
         ),
         onPressed: onPressed == null
             ? null

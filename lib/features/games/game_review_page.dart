@@ -330,7 +330,7 @@ class _Report extends StatelessWidget {
     Widget avatar(String name, Side s) => Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: winner == s ? const Color(0xFF81B64C) : Colors.white,
+        color: winner == s ? Palette.brass : Colors.white,
         borderRadius: BorderRadius.circular(10),
       ),
       child: PlayerAvatar(name, size: 64),
