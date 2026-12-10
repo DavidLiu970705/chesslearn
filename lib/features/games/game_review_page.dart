@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:dartchess/dartchess.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -9,6 +11,7 @@ import '../../core/chess_utils.dart';
 import '../../core/chesscom/chesscom_client.dart';
 import '../../core/move_tree.dart';
 import '../../ui/theme.dart';
+import '../../ui/player_avatar.dart';
 import '../../ui/widgets.dart';
 import '../analysis/analysis_board.dart';
 
@@ -116,6 +119,11 @@ class _GameReviewPageState extends State<GameReviewPage> {
               analysis: a,
               summary: a == null ? null : _Report(game: g, analysis: a),
               lockMainline: true,
+              whiteName: g.white,
+              blackName: g.black,
+              clocks: g.clocks,
+              timeSpent: g.timeSpent,
+              clockBase: parseTimeControl(g.timeControl)?.base.toDouble(),
               orientation: g.userColor,
               whiteLabel: '${g.white} (${g.whiteElo ?? '?'})',
               blackLabel: '${g.black} (${g.blackElo ?? '?'})',
@@ -163,6 +171,77 @@ class _Report extends StatelessWidget {
     MoveClass.blunder,
   ];
 
+  /// Average think per move, and mistakes made while short of time (under
+  /// 15% of the starting clock, or 10 seconds).
+  List<Widget> _timeRows(double lw) {
+    final spent = game.timeSpent;
+    final clocks = game.clocks;
+    final base = parseTimeControl(game.timeControl)?.base.toDouble();
+    if (spent.isEmpty || clocks.isEmpty || base == null) return const [];
+    final limit = math.max(10.0, base * 0.15);
+    double avg(Side s) {
+      final xs = [
+        for (var i = 0; i < spent.length; i++)
+          if ((i.isEven ? Side.white : Side.black) == s && spent[i] != null)
+            spent[i]!,
+      ];
+      return xs.isEmpty ? 0 : xs.reduce((a, b) => a + b) / xs.length;
+    }
+
+    int pressured(Side s) {
+      var n = 0;
+      for (final m in analysis.moves) {
+        if (m.mover != s || !m.classification.isError) continue;
+        // Own clock before this move.
+        final before = m.ply >= 3 && m.ply - 3 < clocks.length
+            ? clocks[m.ply - 3]
+            : base;
+        if (before != null && before < limit) n++;
+      }
+      return n;
+    }
+
+    Widget row(String label, String a, String b, {Color? color}) => SizedBox(
+      height: 28,
+      child: Row(
+        children: [
+          for (final (i, v) in [a, label, b].indexed)
+            i == 1
+                ? SizedBox(
+                    width: lw,
+                    child: Text(
+                      v,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  )
+                : Expanded(
+                    child: Text(
+                      v,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                        color: color,
+                      ),
+                    ),
+                  ),
+        ],
+      ),
+    );
+    final pw = pressured(Side.white), pb = pressured(Side.black);
+    return [
+      const Divider(height: 22),
+      row('平均每步用時', formatSpent(avg(Side.white)), formatSpent(avg(Side.black))),
+      row(
+        '時間壓力下的失誤',
+        '$pw',
+        '$pb',
+        color: pw + pb > 0 ? Palette.loss : Palette.muted,
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final w = analysis.side(Side.white);
@@ -170,6 +249,8 @@ class _Report extends StatelessWidget {
     Widget sideHead(String name, SideSummary s, bool me) => Expanded(
       child: Column(
         children: [
+          PlayerAvatar(name, size: 44),
+          const SizedBox(height: 6),
           Text(
             name,
             overflow: TextOverflow.ellipsis,
@@ -246,6 +327,7 @@ class _Report extends StatelessWidget {
               ],
             ),
           ),
+        ..._timeRows(lw),
         if (analysis.engine != null)
           Padding(
             padding: const EdgeInsets.only(top: 10),

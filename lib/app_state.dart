@@ -42,6 +42,36 @@ class AppState extends ChangeNotifier {
   final settings = Settings();
   final chessCom = ChessComClient();
 
+  /// chess.com avatar URLs by lower-case username ('' = has none), kept
+  /// between runs so each player is looked up only once.
+  final _avatars = <String, String>{};
+  final _avatarRequested = <String>{};
+
+  /// Avatar URL of [username], or null while unknown / when they have none.
+  /// The first call starts a lookup and notifies listeners when it lands.
+  String? avatarOf(String username) {
+    final key = username.toLowerCase();
+    final cached = _avatars[key];
+    if (cached != null) return cached.isEmpty ? null : cached;
+    if (Platform.environment.containsKey('FLUTTER_TEST')) return null;
+    if (_avatarRequested.add(key)) {
+      chessCom
+          .avatar(key)
+          .then(
+            (url) async {
+              _avatars[key] = url ?? '';
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.setString('avatars', jsonEncode(_avatars));
+              notifyListeners();
+            },
+            onError: (Object _) {
+              _avatarRequested.remove(key);
+            },
+          );
+    }
+    return null;
+  }
+
   /// Opening book, used to mark book moves and name openings.
   EcoDb? eco;
   List<ImportedGame> games = [];
@@ -62,6 +92,12 @@ class AppState extends ChangeNotifier {
       ..selectedEngineId = prefs.getString('engine') ?? builtinEngineId
       ..threads = prefs.getInt('threads') ?? defaultThreads()
       ..hashMb = prefs.getInt('hashMb') ?? 256;
+    try {
+      _avatars.addAll(
+        (jsonDecode(prefs.getString('avatars') ?? '{}') as Map)
+            .cast<String, String>(),
+      );
+    } catch (_) {}
     installedEngines = [
       for (final j in jsonDecode(prefs.getString('engines') ?? '[]') as List)
         InstalledEngine.fromJson((j as Map).cast<String, dynamic>()),

@@ -18,6 +18,7 @@ import '../../core/engine/engine.dart';
 import '../../core/engine/uci.dart';
 import '../../core/move_tree.dart';
 import '../../ui/theme.dart';
+import '../../ui/player_avatar.dart';
 import '../../ui/widgets.dart';
 import '../board/board_view.dart';
 
@@ -39,9 +40,26 @@ class AnalysisBoard extends StatefulWidget {
     this.onPathChanged,
     this.summary,
     this.lockMainline = false,
+    this.clocks = const [],
+    this.timeSpent = const [],
+    this.clockBase,
+    this.whiteName,
+    this.blackName,
   });
 
+  /// chess.com usernames, for avatars next to the player labels.
+  final String? whiteName;
+  final String? blackName;
+
   final MoveTree tree;
+
+  /// Remaining seconds after each mainline ply, and seconds spent on it
+  /// (from the game's clock data; empty when unknown).
+  final List<double?> clocks;
+  final List<double?> timeSpent;
+
+  /// Starting time per side in seconds.
+  final double? clockBase;
 
   /// The mainline is a recorded game: its moves cannot be deleted. Moves the
   /// user plays themselves can be taken back (Ctrl+Z) or deleted.
@@ -446,22 +464,122 @@ class AnalysisBoardState extends State<AnalysisBoard> {
     final showWhite = top ? !whiteOnBottom : whiteOnBottom;
     final label = showWhite ? widget.whiteLabel : widget.blackLabel;
     if (label == null) return const SizedBox(height: 8);
+    final name = showWhite ? widget.whiteName : widget.blackName;
     return SizedBox(
-      height: 28,
+      height: name == null ? 28 : 40,
       child: Row(
         children: [
-          Container(
-            width: 12,
-            height: 12,
-            decoration: BoxDecoration(
-              color: showWhite ? Palette.ivory : Palette.ink,
-              border: Border.all(color: Palette.muted),
-              borderRadius: BorderRadius.circular(3),
+          if (name != null)
+            PlayerAvatar(name, size: 32)
+          else
+            Container(
+              width: 12,
+              height: 12,
+              decoration: BoxDecoration(
+                color: showWhite ? Palette.ivory : Palette.ink,
+                border: Border.all(color: Palette.muted),
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600),
             ),
           ),
-          const SizedBox(width: 8),
-          Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+          ?_clockBox(showWhite ? Side.white : Side.black),
         ],
+      ),
+    );
+  }
+
+  /// Time spent on a game move, with a small bar scaled to the longest
+  /// think of the game, like a move-time column.
+  Widget? _spentLabel(MoveNode n) {
+    final spent = widget.timeSpent;
+    if (!n.isMainline || n.ply < 1 || n.ply > spent.length) return null;
+    final t = spent[n.ply - 1];
+    if (t == null) return null;
+    final longest = spent.fold<double>(1, (a, b) => math.max(a, b ?? 0));
+    final white = n.mover == Side.white;
+    return Padding(
+      padding: const EdgeInsets.only(left: 8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            formatSpent(t),
+            style: const TextStyle(color: Palette.muted, fontSize: 11),
+          ),
+          const SizedBox(width: 4),
+          SizedBox(
+            width: 28,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                width: 2 + 26 * (t / longest),
+                height: 6,
+                decoration: BoxDecoration(
+                  color: white ? Palette.ivory : const Color(0xFF5B6670),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Ply on the game's mainline that the board corresponds to (for a side
+  /// line: where it branched off).
+  int get _mainPly {
+    if (_current.isMainline) return _current.ply;
+    return _current.variationStart?.parent?.ply ?? 0;
+  }
+
+  /// Remaining time of [side] at the shown position, like a game clock.
+  double? _clockOf(Side side) {
+    final clocks = widget.clocks;
+    if (clocks.isEmpty) return null;
+    for (var p = math.min(_mainPly, clocks.length); p >= 1; p--) {
+      final mover = p.isOdd ? Side.white : Side.black;
+      if (mover == side) return clocks[p - 1] ?? widget.clockBase;
+    }
+    return widget.clockBase;
+  }
+
+  Widget? _clockBox(Side side) {
+    final t = _clockOf(side);
+    if (t == null) return null;
+    final white = side == Side.white;
+    final base = widget.clockBase;
+    final low = base != null && t < base * 0.1;
+    final toMove = _current.position.turn == side;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+      decoration: BoxDecoration(
+        color: white ? Palette.ivory : const Color(0xFF0B0F13),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(
+          color: toMove ? Palette.brass : Palette.line,
+          width: toMove ? 1.5 : 1,
+        ),
+      ),
+      child: Text(
+        formatClock(t),
+        style: TextStyle(
+          fontFamily: AppFonts.numerals,
+          fontWeight: FontWeight.w800,
+          fontSize: 15,
+          color: low
+              ? Palette.loss
+              : white
+              ? Palette.ink
+              : Palette.ivory,
+        ),
       ),
     );
   }
@@ -546,6 +664,16 @@ class AnalysisBoardState extends State<AnalysisBoard> {
                 height: 72,
                 child: _EvalGraph(
                   analysis: widget.analysis!,
+                  ply: _current.isMainline ? _current.ply : -1,
+                  onTap: _goToPly,
+                ),
+              ),
+            if (widget.timeSpent.any((t) => t != null))
+              SizedBox(
+                height: 56,
+                child: _TimeGraph(
+                  spent: widget.timeSpent,
+                  analysis: widget.analysis,
                   ply: _current.isMainline ? _current.ply : -1,
                   onTap: _goToPly,
                 ),
@@ -982,6 +1110,7 @@ class AnalysisBoardState extends State<AnalysisBoard> {
                   a.evalAfter.format(),
                   style: const TextStyle(color: Palette.muted, fontSize: 11),
                 ),
+              ?_spentLabel(n),
             ],
           ),
         ),
@@ -1544,6 +1673,98 @@ class _MotionTrailState extends State<_MotionTrail>
           ],
         );
       },
+    );
+  }
+}
+
+/// Seconds spent on each move: White's thinks go up, Black's go down.
+/// Mistakes are drawn in their class colour so time-trouble errors stand out.
+class _TimeGraph extends StatelessWidget {
+  const _TimeGraph({
+    required this.spent,
+    required this.analysis,
+    required this.ply,
+    required this.onTap,
+  });
+  final List<double?> spent;
+  final GameAnalysis? analysis;
+  final int ply;
+  final void Function(int) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final longest = spent.fold<double>(1, (a, b) => math.max(a, b ?? 0));
+    final moves = analysis?.moves ?? const <AnalyzedMove>[];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+      child: Stack(
+        children: [
+          BarChart(
+            BarChartData(
+              minY: -longest,
+              maxY: longest,
+              alignment: BarChartAlignment.spaceBetween,
+              gridData: const FlGridData(show: false),
+              titlesData: const FlTitlesData(show: false),
+              borderData: FlBorderData(show: false),
+              extraLinesData: ExtraLinesData(
+                horizontalLines: [
+                  HorizontalLine(y: 0, color: Palette.line, strokeWidth: 1),
+                ],
+              ),
+              barTouchData: BarTouchData(
+                handleBuiltInTouches: false,
+                touchCallback: (event, resp) {
+                  final s = resp?.spot;
+                  if (event is FlTapUpEvent && s != null) {
+                    onTap(s.touchedBarGroup.x);
+                  }
+                },
+              ),
+              barGroups: [
+                for (var i = 0; i < spent.length; i++)
+                  BarChartGroupData(
+                    x: i + 1,
+                    barRods: [
+                      () {
+                        final t = spent[i] ?? 0;
+                        final white = i.isEven;
+                        final cls = i < moves.length
+                            ? moves[i].classification
+                            : null;
+                        final err = cls != null && cls.isError;
+                        final color = i + 1 == ply
+                            ? Palette.brass
+                            : err
+                            ? moveClassColor(cls)
+                            : white
+                            ? Palette.ivory.withValues(alpha: 0.8)
+                            : const Color(0xFF5B6670);
+                        return BarChartRodData(
+                          fromY: 0,
+                          toY: white ? t : -t,
+                          color: color,
+                          width: math
+                              .max(1.5, 300 / math.max(spent.length, 1))
+                              .clamp(1.5, 6.0),
+                          borderRadius: BorderRadius.zero,
+                        );
+                      }(),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          const Positioned(
+            left: 2,
+            top: 0,
+            child: Text(
+              '用時',
+              style: TextStyle(color: Palette.muted, fontSize: 10),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

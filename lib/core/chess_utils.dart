@@ -161,3 +161,23 @@ List<GamePhase> phasesForGame(List<ReplayedMove> moves) {
       }(),
   ];
 }
+
+/// Clock time as "m:ss", with tenths under 20 seconds ("0:08.4").
+String formatClock(double seconds) {
+  final s = seconds.clamp(0, 1e9);
+  final h = s ~/ 3600;
+  final m = (s % 3600) ~/ 60;
+  final sec = s % 60;
+  final ss = s < 20
+      ? sec.toStringAsFixed(1).padLeft(4, '0')
+      : sec.floor().toString().padLeft(2, '0');
+  return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$ss' : '$m:$ss';
+}
+
+/// Seconds as a short duration: "0.4s", "12s", "1:05".
+String formatSpent(double seconds) {
+  if (seconds < 10) return '${seconds.toStringAsFixed(1)}s';
+  if (seconds < 60) return '${seconds.round()}s';
+  final m = seconds ~/ 60;
+  return '$m:${(seconds % 60).round().toString().padLeft(2, '0')}';
+}
