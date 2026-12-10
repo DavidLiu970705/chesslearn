@@ -107,7 +107,10 @@ class EngineInstaller {
   }) async {
     onProgress?.call(null, '查詢最新版本…');
     final rel = await latestRelease(spec);
-    final candidates = spec.pickAssets(rel.assets.keys.toList(), detectCpuTier());
+    final candidates = spec.pickAssets(
+      rel.assets.keys.toList(),
+      detectCpuTier(),
+    );
     if (candidates.isEmpty) {
       throw StateError('${spec.name} ${rel.tag} 沒有適合這台電腦的 Windows 版本');
     }
@@ -129,8 +132,7 @@ class EngineInstaller {
           onProgress?.call(null, '解壓縮…');
           await extractFileToDisk(file.path, dir.path);
           await file.delete();
-          exe = await _findExe(dir) ??
-              (throw StateError('壓縮檔裡找不到 .exe'));
+          exe = await _findExe(dir) ?? (throw StateError('壓縮檔裡找不到 .exe'));
         }
         onProgress?.call(null, '測試引擎能否啟動…');
         final e = await createEngine(binaryPath: exe);
@@ -155,7 +157,9 @@ class EngineInstaller {
   Future<void> uninstall(InstalledEngine e) async {
     if (e.catalogId == null) return; // never delete the user's own files
     final root = await enginesDir();
-    final dir = Directory('${root.path}${Platform.pathSeparator}${e.catalogId}');
+    final dir = Directory(
+      '${root.path}${Platform.pathSeparator}${e.catalogId}',
+    );
     if (await dir.exists()) await dir.delete(recursive: true);
   }
 

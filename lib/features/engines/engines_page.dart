@@ -1,4 +1,4 @@
-﻿import 'package:file_picker/file_picker.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -251,8 +251,7 @@ class _ResourcesPanelState extends State<_ResourcesPanel> {
             max: maxThreads.toDouble(),
             divisions: maxThreads > 1 ? maxThreads - 1 : null,
             onChanged: (v) => setState(() => _threads = v),
-            onChangeEnd: (v) =>
-                app.setEngineResources(threads: v.round()),
+            onChangeEnd: (v) => app.setEngineResources(threads: v.round()),
           ),
           Row(
             children: [

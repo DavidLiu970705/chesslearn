@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:dartchess/dartchess.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -11,6 +11,7 @@ import '../../core/analysis/accuracy.dart';
 import '../../core/analysis/game_analysis.dart';
 import '../../core/chess_utils.dart';
 import '../../core/engine/engine.dart';
+import '../../core/engine/uci.dart';
 import '../../core/move_tree.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
@@ -32,6 +33,7 @@ class AnalysisBoard extends StatefulWidget {
     this.resultLabel,
     this.startAtEnd = false,
     this.onPathChanged,
+    this.summary,
   });
 
   final MoveTree tree;
@@ -44,6 +46,10 @@ class AnalysisBoard extends StatefulWidget {
   final String? resultLabel;
   final bool startAtEnd;
   final void Function(List<String> sans)? onPathChanged;
+
+  /// Game summary (accuracy, move counts) shown on its own tab of the side
+  /// panel, before the move-by-move review.
+  final Widget? summary;
 
   @override
   State<AnalysisBoard> createState() => AnalysisBoardState();
@@ -61,6 +67,7 @@ class AnalysisBoardState extends State<AnalysisBoard> {
   final _tableScroll = ScrollController();
   final _selectedKey = GlobalKey();
   late final AppState _app;
+  late bool _showSummary = widget.summary != null;
 
   MoveNode get current => _current;
 
@@ -230,6 +237,7 @@ class AnalysisBoardState extends State<AnalysisBoard> {
           const Positioned.fill(
             child: IgnorePointer(child: ColoredBox(color: Color(0x47131A21))),
           ),
+        ?_classBadge(),
       ],
     );
 
@@ -259,23 +267,39 @@ class AnalysisBoardState extends State<AnalysisBoard> {
           final wide = c.maxWidth > 860;
           final panel = _panel(onVariation, wide: wide);
           if (wide) {
-            final boardSize = (c.maxHeight - 72).clamp(240.0, c.maxWidth - 440);
+            final boardSize = (c.maxHeight - 72).clamp(240.0, c.maxWidth - 470);
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  padding: const EdgeInsets.fromLTRB(12, 8, 16, 8),
                   child: SizedBox(
-                    width: boardSize,
+                    width: boardSize + 30,
                     child: Column(
                       children: [
-                        _playerBar(top: true),
-                        SizedBox(
-                          width: boardSize,
-                          height: boardSize,
-                          child: board,
+                        Padding(
+                          padding: const EdgeInsets.only(left: 30),
+                          child: _playerBar(top: true),
                         ),
-                        _playerBar(top: false),
+                        Row(
+                          children: [
+                            _EvalBar(
+                              score: _shownScore,
+                              orientation: _orientation,
+                              height: boardSize,
+                            ),
+                            const SizedBox(width: 8),
+                            SizedBox(
+                              width: boardSize,
+                              height: boardSize,
+                              child: board,
+                            ),
+                          ],
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 30),
+                          child: _playerBar(top: false),
+                        ),
                       ],
                     ),
                   ),
@@ -323,36 +347,154 @@ class AnalysisBoardState extends State<AnalysisBoard> {
   }
 
   Widget _panel(bool onVariation, {required bool wide}) {
+    final summary = widget.summary;
+    final hasReview =
+        widget.analysis != null && widget.analysis!.moves.isNotEmpty;
+    final showSummary = summary != null && _showSummary;
     return Container(
       color: Palette.slate,
       child: Column(
         children: [
-          if (wide) _engineStrip(compact: false),
-          if (widget.analysis != null && widget.analysis!.moves.isNotEmpty)
-            SizedBox(
-              height: 72,
-              child: _EvalGraph(
-                analysis: widget.analysis!,
-                ply: _current.isMainline ? _current.ply : -1,
-                onTap: _goToPly,
+          if (summary != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+              child: SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(
+                      value: true,
+                      icon: Icon(Icons.insights, size: 18),
+                      label: Text('總結'),
+                    ),
+                    ButtonSegment(
+                      value: false,
+                      icon: Icon(Icons.format_list_numbered, size: 18),
+                      label: Text('逐步複盤'),
+                    ),
+                  ],
+                  selected: {_showSummary},
+                  onSelectionChanged: (v) =>
+                      setState(() => _showSummary = v.first),
+                ),
               ),
             ),
-          _verdict(onVariation),
-          const Divider(height: 1),
-          Expanded(child: _moveTable()),
-          if (widget.resultLabel != null)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              color: Palette.raised,
-              alignment: Alignment.center,
-              child: Text(
-                widget.resultLabel!,
-                style: const TextStyle(fontWeight: FontWeight.w600),
+          if (showSummary) ...[
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                child: summary,
               ),
             ),
+            if (hasReview)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      setState(() => _showSummary = false);
+                      _goToPly(1);
+                    },
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text('開始逐步複盤'),
+                  ),
+                ),
+              ),
+          ] else ...[
+            if (wide) _engineStrip(compact: false),
+            _coach(onVariation),
+            if (hasReview && !onVariation)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 42,
+                  child: FilledButton.icon(
+                    onPressed: _current.children.isEmpty ? null : _next,
+                    icon: const Icon(Icons.skip_next_rounded),
+                    label: const Text('下一步'),
+                  ),
+                ),
+              ),
+            const Divider(height: 1),
+            Expanded(child: _moveTable()),
+            if (hasReview)
+              SizedBox(
+                height: 72,
+                child: _EvalGraph(
+                  analysis: widget.analysis!,
+                  ply: _current.isMainline ? _current.ply : -1,
+                  onTap: _goToPly,
+                ),
+              ),
+            if (widget.resultLabel != null)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                color: Palette.raised,
+                alignment: Alignment.center,
+                child: Text(
+                  widget.resultLabel!,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+          ],
           _navBar(onVariation),
         ],
+      ),
+    );
+  }
+
+  /// Score shown on the eval bar: the live engine when it is on, else the
+  /// stored review of the move just played.
+  EngineScore? get _shownScore {
+    if (_engineOn && _eval?.score != null) return _eval!.score;
+    final a = _annotation(_current);
+    if (a != null) return a.evalAfter;
+    if (_current.isRoot) return widget.analysis?.moves.firstOrNull?.evalBefore;
+    return null;
+  }
+
+  /// Classification badge on the destination square of the last move.
+  Widget? _classBadge() {
+    final a = _annotation(_current);
+    final m = _current.move;
+    if (a == null || m is! NormalMove) return null;
+    final c = a.classification;
+    if (c == MoveClass.forced) return null;
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final sq = box.biggest.shortestSide / 8;
+            final f = m.to.file.value;
+            final r = m.to.rank.value;
+            final white = _orientation == Side.white;
+            final x = (white ? f : 7 - f) * sq;
+            final y = (white ? 7 - r : r) * sq;
+            final size = (sq * 0.42).clamp(16.0, 30.0);
+            return Stack(
+              children: [
+                Positioned(
+                  left: (x + sq - size * 0.7).clamp(0.0, sq * 8 - size),
+                  top: (y - size * 0.3).clamp(0.0, sq * 8 - size),
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(color: Color(0x66000000), blurRadius: 4),
+                      ],
+                    ),
+                    child: MoveClassDot(c, size: size),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -485,7 +627,7 @@ class AnalysisBoardState extends State<AnalysisBoard> {
   }
 
   /// One fixed-height line describing the current move.
-  Widget _verdict(bool onVariation) {
+  Widget _coach(bool onVariation) {
     final a = _annotation(_current);
     Widget content;
     if (onVariation) {
@@ -510,50 +652,116 @@ class AnalysisBoardState extends State<AnalysisBoard> {
       );
     } else if (a != null) {
       final c = a.classification;
-      final better = c.isError && a.bestSan != null ? '，較佳是 ${a.bestSan}' : '';
+      final better = c.isError && a.bestSan != null && a.bestSan != a.san
+          ? '最佳是 ${a.bestSan}'
+          : null;
+      final white = a.evalAfter.centipawns >= 0;
       content = Row(
         children: [
-          MoveClassDot(c, size: 22),
+          MoveClassDot(c, size: 26),
           const SizedBox(width: 10),
           Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text.rich(
                   TextSpan(
-                    text: '${formatLine([a.san], startPly: a.ply)}  ',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+                    children: [
+                      TextSpan(
+                        text: '${a.san} ',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      const TextSpan(text: '是 '),
+                      TextSpan(
+                        text: c.label,
+                        style: TextStyle(
+                          color: moveClassColor(c),
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
                   ),
-                  TextSpan(
-                    text: c.label,
-                    style: TextStyle(
-                      color: moveClassColor(c),
-                      fontWeight: FontWeight.w700,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 15),
+                ),
+                if (better != null)
+                  Text(
+                    better,
+                    style: const TextStyle(
+                      color: Palette.muted,
+                      fontSize: 12.5,
                     ),
                   ),
-                  TextSpan(
-                    text: better,
-                    style: const TextStyle(color: Palette.muted),
-                  ),
-                ],
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              ],
             ),
           ),
-          Text(
-            a.evalAfter.format(),
-            style: const TextStyle(color: Palette.muted),
+          // Eval chip: light when White is better, dark when Black is.
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: white ? Palette.ivory : const Color(0xFF0B0F13),
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: Palette.line),
+            ),
+            child: Text(
+              a.evalAfter.format(),
+              style: TextStyle(
+                color: white ? Palette.ink : Palette.ivory,
+                fontWeight: FontWeight.w800,
+                fontSize: 12.5,
+              ),
+            ),
           ),
         ],
       );
+    } else if (widget.analysis != null && _current.isRoot) {
+      content = const Text(
+        '按「下一步」逐步看這盤的每一手評價',
+        style: TextStyle(color: Palette.muted),
+      );
     } else {
-      content = const SizedBox.shrink();
+      return const SizedBox(height: 8);
     }
-    return SizedBox(
-      height: 44,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: content,
+    // A speech bubble, like a coach commenting on the move.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: const BoxDecoration(
+              color: Palette.raised,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.school_outlined,
+              size: 20,
+              color: Palette.brass,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 52),
+              padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
+              decoration: BoxDecoration(
+                color: Palette.raised,
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(2),
+                  topRight: Radius.circular(12),
+                  bottomLeft: Radius.circular(12),
+                  bottomRight: Radius.circular(12),
+                ),
+              ),
+              alignment: Alignment.centerLeft,
+              child: content,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -848,6 +1056,69 @@ class _EnginePicker extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Vertical evaluation bar beside the board: White's share fills from
+/// White's side of the board.
+class _EvalBar extends StatelessWidget {
+  const _EvalBar({
+    required this.score,
+    required this.orientation,
+    required this.height,
+  });
+  final EngineScore? score;
+  final Side orientation;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = score;
+    final white = s == null ? 50.0 : winPercent(s.centipawns);
+    final whiteBottom = orientation == Side.white;
+    final label = s == null
+        ? ''
+        : s.isMate
+        ? 'M${s.mate!.abs()}'
+        : (s.cp!.abs() / 100).toStringAsFixed(1);
+    final whiteAhead = s == null || s.centipawns >= 0;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: SizedBox(
+        width: 22,
+        height: height,
+        child: Stack(
+          children: [
+            const Positioned.fill(child: ColoredBox(color: Color(0xFF0B0F13))),
+            AnimatedPositioned(
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOut,
+              left: 0,
+              right: 0,
+              top: whiteBottom ? height * (1 - white / 100) : 0,
+              bottom: whiteBottom ? 0 : height * (1 - white / 100),
+              child: const ColoredBox(color: Palette.ivory),
+            ),
+            // The number sits at the end of whoever is ahead.
+            Positioned(
+              left: 0,
+              right: 0,
+              top: whiteAhead == whiteBottom ? null : 4,
+              bottom: whiteAhead == whiteBottom ? 4 : null,
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w800,
+                  color: whiteAhead ? Palette.ink : Palette.ivory,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

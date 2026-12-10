@@ -110,8 +110,7 @@ class _GamesPageState extends State<GamesPage> {
                       icon: const Icon(Icons.stop_circle_outlined),
                       label: const Text('停止分析'),
                     ),
-                  ]
-                  else if (unanalysed > 0)
+                  ] else if (unanalysed > 0)
                     TextButton.icon(
                       onPressed: () => app.analyseAll(),
                       icon: const Icon(Icons.analytics_outlined),

@@ -24,7 +24,6 @@ class GameReviewPage extends StatefulWidget {
 
 class _GameReviewPageState extends State<GameReviewPage> {
   late final MoveTree _tree = MoveTree.fromSans(widget.game.sans);
-  bool _showReport = true;
 
   @override
   Widget build(BuildContext context) {
@@ -38,18 +37,7 @@ class _GameReviewPageState extends State<GameReviewPage> {
       GameResult.draw => '½–½',
     };
     return Scaffold(
-      appBar: AppBar(
-        title: Text('${g.white} vs ${g.black}'),
-        actions: [
-          if (a != null)
-            IconButton(
-              tooltip: _showReport ? '收起報告' : '顯示報告',
-              onPressed: () => setState(() => _showReport = !_showReport),
-              icon: Icon(_showReport ? Icons.expand_less : Icons.insights),
-            ),
-          const SizedBox(width: 8),
-        ],
-      ),
+      appBar: AppBar(title: Text('${g.white} vs ${g.black}')),
       body: Column(
         children: [
           if (a == null)
@@ -90,17 +78,13 @@ class _GameReviewPageState extends State<GameReviewPage> {
                   ],
                 ),
               ),
-            )
-          else if (_showReport)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: _Report(game: g, analysis: a),
             ),
           Expanded(
             child: AnalysisBoard(
               key: ValueKey(a == null),
               tree: _tree,
               analysis: a,
+              summary: a == null ? null : _Report(game: g, analysis: a),
               orientation: g.userColor,
               whiteLabel: '${g.white} (${g.whiteElo ?? '?'})',
               blackLabel: '${g.black} (${g.blackElo ?? '?'})',
@@ -177,93 +161,70 @@ class _Report extends StatelessWidget {
         ],
       ),
     );
-    return Panel(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-      child: LayoutBuilder(
-        builder: (context, c) {
-          final table = Column(
-            children: [
-              for (final cls in _shown)
+    const lw = _PhaseRows.labelWidth;
+    Widget count(SideSummary s, MoveClass cls) => Expanded(
+      child: Text(
+        '${s.count(cls)}',
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          color: s.count(cls) == 0 ? Palette.muted : moveClassColor(cls),
+          fontWeight: FontWeight.w800,
+          fontSize: 15,
+        ),
+      ),
+    );
+    // One column per player with the labels between them, from the names
+    // and accuracy down through the phases and every move class.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            sideHead(game.white, w, game.userColor == Side.white),
+            const SizedBox(width: lw),
+            sideHead(game.black, b, game.userColor == Side.black),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _PhaseRows(w: w, b: b),
+        const Divider(height: 22),
+        for (final cls in _shown)
+          SizedBox(
+            height: 30,
+            child: Row(
+              children: [
+                count(w, cls),
                 SizedBox(
-                  height: 22,
+                  width: lw,
                   child: Row(
                     children: [
-                      SizedBox(
-                        width: 30,
-                        child: Text(
-                          '${w.count(cls)}',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: moveClassColor(cls),
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
+                      MoveClassDot(cls, size: 18),
+                      const SizedBox(width: 8),
                       Expanded(
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            MoveClassDot(cls, size: 14),
-                            const SizedBox(width: 6),
-                            Text(
-                              cls.label,
-                              style: const TextStyle(fontSize: 12.5),
-                            ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(
-                        width: 30,
                         child: Text(
-                          '${b.count(cls)}',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: moveClassColor(cls),
-                            fontWeight: FontWeight.w700,
-                          ),
+                          cls.label,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13),
                         ),
                       ),
                     ],
                   ),
                 ),
-            ],
-          );
-          // Everything about accuracy sits together: players and overall
-          // accuracy, then the per-phase accuracy in the same two columns.
-          final accuracy = Column(
-            children: [
-              Row(
-                children: [
-                  sideHead(game.white, w, game.userColor == Side.white),
-                  const SizedBox(width: _PhaseRows.labelWidth),
-                  sideHead(game.black, b, game.userColor == Side.black),
-                ],
-              ),
-              const SizedBox(height: 8),
-              _PhaseRows(w: w, b: b),
-              if (analysis.engine != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    '${analysis.engine} · 平均深度 ${analysis.depth}',
-                    style: const TextStyle(color: Palette.muted, fontSize: 11),
-                  ),
-                ),
-            ],
-          );
-          if (c.maxWidth > 760) {
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(flex: 6, child: accuracy),
-                const SizedBox(width: 24),
-                Expanded(flex: 4, child: table),
+                count(b, cls),
               ],
-            );
-          }
-          return Column(children: [accuracy, const Divider(height: 20), table]);
-        },
-      ),
+            ),
+          ),
+        if (analysis.engine != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              '${analysis.engine} · 平均深度 ${analysis.depth}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Palette.muted, fontSize: 11),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -273,7 +234,7 @@ class _PhaseRows extends StatelessWidget {
   final SideSummary w, b;
 
   /// Width of the middle label column (shared with the player heads above).
-  static const labelWidth = 72.0;
+  static const labelWidth = 120.0;
 
   @override
   Widget build(BuildContext context) {

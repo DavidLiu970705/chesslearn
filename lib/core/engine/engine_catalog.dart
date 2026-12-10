@@ -57,9 +57,7 @@ final engineCatalog = <EngineSpec>[
     blurb: '世界最強的開源引擎，各大評測長年第一。分析的標準答案。',
     license: 'GPL-3.0',
     repo: 'official-stockfish/Stockfish',
-    assets: {
-      CpuTier.generic: _r(r'^stockfish-windows-x86-64.*\.zip$'),
-    },
+    assets: {CpuTier.generic: _r(r'^stockfish-windows-x86-64.*\.zip$')},
   ),
   EngineSpec(
     id: 'patricia',

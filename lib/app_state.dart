@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
 
@@ -20,6 +20,7 @@ Future<EcoDb> _parseEco(List<String> files) async => EcoDb.fromTsv(files);
 
 class Settings {
   String chessComUser = '';
+
   /// Engine time per position in game analysis (milliseconds).
   int analysisMs = 300;
   String selectedEngineId = builtinEngineId;
