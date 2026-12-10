@@ -102,6 +102,7 @@ class _GameReviewPageState extends State<GameReviewPage> {
               tree: _tree,
               analysis: a,
               summary: a == null ? null : _Report(game: g, analysis: a),
+              lockMainline: true,
               orientation: g.userColor,
               whiteLabel: '${g.white} (${g.whiteElo ?? '?'})',
               blackLabel: '${g.black} (${g.blackElo ?? '?'})',

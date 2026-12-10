@@ -35,9 +35,14 @@ class AnalysisBoard extends StatefulWidget {
     this.startAtEnd = false,
     this.onPathChanged,
     this.summary,
+    this.lockMainline = false,
   });
 
   final MoveTree tree;
+
+  /// The mainline is a recorded game: its moves cannot be deleted. Moves the
+  /// user plays themselves can be taken back (Ctrl+Z) or deleted.
+  final bool lockMainline;
 
   /// Engine review of the mainline (from the game analyser), if any.
   final GameAnalysis? analysis;
@@ -132,6 +137,67 @@ class AnalysisBoardState extends State<AnalysisBoard> {
   void _onBoardMove(Move m) {
     final n = widget.tree.play(_current, m);
     if (n != null) goTo(n);
+  }
+
+  /// A move of the recorded game (cannot be deleted or replaced).
+  bool _isLocked(MoveNode n) => widget.lockMainline && n.isMainline;
+
+  bool _canDelete(MoveNode n) => !n.isRoot && !_isLocked(n);
+
+  /// Deletes [n] and everything after it.
+  void _deleteFrom(MoveNode n) {
+    if (!_canDelete(n)) return;
+    final back = n.parent!;
+    final onPath = _current == n || _current.pathFromRoot.contains(n);
+    setState(() => widget.tree.delete(n));
+    if (onPath) goTo(back);
+  }
+
+  /// Takes back the move on the board if it is the user's own last move,
+  /// otherwise just steps back.
+  void _undo() {
+    if (_canDelete(_current) && _current.children.isEmpty) {
+      _deleteFrom(_current);
+    } else {
+      _prev();
+    }
+  }
+
+  Future<void> _moveMenu(MoveNode n, Offset at) async {
+    final canPromote = !n.isMainline;
+    final canDelete = _canDelete(n);
+    if (!canPromote && !canDelete) return;
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
+      items: [
+        if (canPromote)
+          const PopupMenuItem(
+            value: 'promote',
+            child: ListTile(
+              dense: true,
+              leading: Icon(Icons.vertical_align_top),
+              title: Text('設為主線'),
+            ),
+          ),
+        if (canDelete)
+          const PopupMenuItem(
+            value: 'delete',
+            child: ListTile(
+              dense: true,
+              leading: Icon(Icons.delete_outline),
+              title: Text('從這步刪除（含之後的棋）'),
+            ),
+          ),
+      ],
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case 'promote':
+        setState(() => widget.tree.promote(n));
+      case 'delete':
+        _deleteFrom(n);
+    }
   }
 
   void _prev() {
@@ -261,6 +327,11 @@ class AnalysisBoardState extends State<AnalysisBoard> {
             _first();
           case LogicalKeyboardKey.end:
             _last();
+          case LogicalKeyboardKey.keyZ
+              when HardwareKeyboard.instance.isControlPressed:
+            _undo();
+          case LogicalKeyboardKey.backspace:
+            _undo();
           default:
             return KeyEventResult.ignored;
         }
@@ -779,6 +850,21 @@ class AnalysisBoardState extends State<AnalysisBoard> {
     final selected = n == _current;
     final c = a?.classification;
     return Expanded(
+      child: GestureDetector(
+        onSecondaryTapUp: (d) => _moveMenu(n, d.globalPosition),
+        onLongPressStart: (d) => _moveMenu(n, d.globalPosition),
+        child: _moveCellBody(n, a, selected, c),
+      ),
+    );
+  }
+
+  Widget _moveCellBody(
+    MoveNode n,
+    AnalyzedMove? a,
+    bool selected,
+    MoveClass? c,
+  ) {
+    return SizedBox(
       child: InkWell(
         key: selected ? _selectedKey : null,
         onTap: () => goTo(n),
@@ -865,30 +951,36 @@ class AnalysisBoardState extends State<AnalysisBoard> {
                   runSpacing: 2,
                   children: [
                     for (var j = 0; j < r.moves.length; j++)
-                      InkWell(
-                        key: r.moves[j] == _current ? _selectedKey : null,
-                        onTap: () => goTo(r.moves[j]),
-                        borderRadius: BorderRadius.circular(4),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: r.moves[j] == _current
-                                ? const Color(0xFF3A3222)
-                                : null,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            j == 0 || r.moves[j].mover == Side.white
-                                ? formatLine([
-                                    r.moves[j].san,
-                                  ], startPly: r.moves[j].ply)
-                                : r.moves[j].san,
-                            style: const TextStyle(
-                              color: Palette.muted,
-                              fontSize: 13,
+                      GestureDetector(
+                        onSecondaryTapUp: (d) =>
+                            _moveMenu(r.moves[j], d.globalPosition),
+                        onLongPressStart: (d) =>
+                            _moveMenu(r.moves[j], d.globalPosition),
+                        child: InkWell(
+                          key: r.moves[j] == _current ? _selectedKey : null,
+                          onTap: () => goTo(r.moves[j]),
+                          borderRadius: BorderRadius.circular(4),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: r.moves[j] == _current
+                                  ? const Color(0xFF3A3222)
+                                  : null,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              j == 0 || r.moves[j].mover == Side.white
+                                  ? formatLine([
+                                      r.moves[j].san,
+                                    ], startPly: r.moves[j].ply)
+                                  : r.moves[j].san,
+                              style: const TextStyle(
+                                color: Palette.muted,
+                                fontSize: 13,
+                              ),
                             ),
                           ),
                         ),
@@ -920,16 +1012,9 @@ class AnalysisBoardState extends State<AnalysisBoard> {
           ),
           b(Icons.last_page, '最後', _last),
           b(
-            Icons.delete_outline,
-            '刪除這條分支',
-            onVariation
-                ? () {
-                    final start = _current.variationStart!;
-                    final back = start.parent!;
-                    setState(() => widget.tree.delete(start));
-                    goTo(back);
-                  }
-                : null,
+            Icons.undo,
+            '撤銷這步（Ctrl+Z）',
+            _canDelete(_current) && _current.children.isEmpty ? _undo : null,
           ),
         ],
       ),

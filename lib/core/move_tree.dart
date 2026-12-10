@@ -3,7 +3,13 @@ import 'package:dartchess/dartchess.dart';
 /// A game with variations. `children[0]` is always the main continuation; any
 /// further children are side lines created by playing a different move.
 class MoveNode {
-  MoveNode._root(this.position) : san = '', uci = '', parent = null, ply = 0;
+  // A start position with Black to move gets ply 1, so move numbering and
+  // [mover] stay right (its first move is ply 2, a Black move).
+  MoveNode._root(this.position)
+    : san = '',
+      uci = '',
+      parent = null,
+      ply = position.turn == Side.black ? 1 : 0;
 
   MoveNode._(this.parent, this.san, this.uci, this.position)
     : ply = parent!.ply + 1;

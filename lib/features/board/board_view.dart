@@ -102,8 +102,8 @@ class _BoardViewState extends State<BoardView> {
           orientation: widget.orientation,
           shapes: widget.shapes,
           settings: widget.lastMoveColor == null
-              ? _settings
-              : _settings.copyWith(
+              ? boardSettings
+              : boardSettings.copyWith(
                   colorScheme: boardColors.copyWith(
                     lastMove: HighlightDetails(
                       solidColor: widget.lastMoveColor!.withValues(alpha: 0.55),
@@ -117,7 +117,7 @@ class _BoardViewState extends State<BoardView> {
   }
 }
 
-final _settings = ChessboardSettings(
+final boardSettings = ChessboardSettings(
   enablePremoves: false,
   animationDuration: const Duration(milliseconds: 260),
   colorScheme: boardColors,
