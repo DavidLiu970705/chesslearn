@@ -1,4 +1,4 @@
-import 'package:chessground/chessground.dart';
+﻿import 'package:chessground/chessground.dart';
 import 'package:dartchess/dartchess.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -17,6 +17,7 @@ class BoardView extends StatefulWidget {
     this.onMove,
     this.shapes = const {},
     this.maxSize = 560,
+    this.lastMoveColor,
   });
 
   final Position position;
@@ -29,6 +30,10 @@ class BoardView extends StatefulWidget {
   final void Function(Move move)? onMove;
   final Set<Shape> shapes;
   final double maxSize;
+
+  /// Tint for the from/to squares of [lastMove] (e.g. the move's review
+  /// class colour); defaults to the theme's highlight.
+  final Color? lastMoveColor;
 
   @override
   State<BoardView> createState() => _BoardViewState();
@@ -96,7 +101,15 @@ class _BoardViewState extends State<BoardView> {
           controller: _controller,
           orientation: widget.orientation,
           shapes: widget.shapes,
-          settings: _settings,
+          settings: widget.lastMoveColor == null
+              ? _settings
+              : _settings.copyWith(
+                  colorScheme: boardColors.copyWith(
+                    lastMove: HighlightDetails(
+                      solidColor: widget.lastMoveColor!.withValues(alpha: 0.55),
+                    ),
+                  ),
+                ),
           onMove: (move, {viaDragAndDrop}) => widget.onMove?.call(move),
         );
       },
@@ -106,6 +119,7 @@ class _BoardViewState extends State<BoardView> {
 
 final _settings = ChessboardSettings(
   enablePremoves: false,
+  animationDuration: const Duration(milliseconds: 200),
   colorScheme: boardColors,
   borderRadius: const BorderRadius.all(Radius.circular(6)),
 );

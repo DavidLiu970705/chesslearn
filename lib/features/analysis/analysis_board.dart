@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:dartchess/dartchess.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -229,6 +229,9 @@ class AnalysisBoardState extends State<AnalysisBoard> {
           position: _current.position,
           orientation: _orientation,
           lastMove: _current.move,
+          lastMoveColor: _annotation(_current) == null
+              ? null
+              : moveClassColor(_annotation(_current)!.classification),
           onMove: _onBoardMove,
           shapes: {if (best != null) bestMoveArrow(best)},
           maxSize: 900,
@@ -476,22 +479,18 @@ class AnalysisBoardState extends State<AnalysisBoard> {
             final x = (white ? f : 7 - f) * sq;
             final y = (white ? 7 - r : r) * sq;
             final size = (sq * 0.42).clamp(16.0, 30.0);
-            return Stack(
-              children: [
-                Positioned(
-                  left: (x + sq - size * 0.7).clamp(0.0, sq * 8 - size),
-                  top: (y - size * 0.3).clamp(0.0, sq * 8 - size),
-                  child: DecoratedBox(
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(color: Color(0x66000000), blurRadius: 4),
-                      ],
-                    ),
-                    child: MoveClassDot(c, size: size),
-                  ),
-                ),
-              ],
+            final corner = Rect.fromLTWH(
+              (x + sq - size * 0.7).clamp(0.0, sq * 8 - size),
+              (y - size * 0.3).clamp(0.0, sq * 8 - size),
+              size,
+              size,
+            );
+            return _AnimatedBadge(
+              // A new move restarts the animation.
+              key: ObjectKey(_current),
+              cls: c,
+              square: Rect.fromLTWH(x, y, sq, sq),
+              corner: corner,
             );
           },
         ),
@@ -1123,6 +1122,95 @@ class _EvalBar extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The review badge of the last move. Brilliant and Great moves get an
+/// entrance: the badge first fills the whole square, then flies up to the
+/// square's corner and shrinks to its normal size. Other moves just pop in.
+class _AnimatedBadge extends StatefulWidget {
+  const _AnimatedBadge({
+    super.key,
+    required this.cls,
+    required this.square,
+    required this.corner,
+  });
+  final MoveClass cls;
+  final Rect square;
+  final Rect corner;
+
+  @override
+  State<_AnimatedBadge> createState() => _AnimatedBadgeState();
+}
+
+class _AnimatedBadgeState extends State<_AnimatedBadge>
+    with SingleTickerProviderStateMixin {
+  late final bool _grand = widget.cls.isHighlight;
+  late final _c = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: _grand ? 1100 : 380),
+  )..forward();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) {
+        final t = _c.value;
+        Rect rect;
+        double opacity;
+        if (_grand) {
+          // 0–0.18: wait for the piece to land. 0.18–0.40: grow over the
+          // square. 0.40–0.62: hold. 0.62–1: fly to the corner and shrink.
+          final big = widget.square.deflate(widget.square.width * 0.08);
+          if (t < 0.18) {
+            return const SizedBox.shrink();
+          } else if (t < 0.40) {
+            final k = Curves.easeOutBack.transform((t - 0.18) / 0.22);
+            rect = Rect.fromCenter(
+              center: big.center,
+              width: big.width * (0.4 + 0.6 * k),
+              height: big.height * (0.4 + 0.6 * k),
+            );
+            opacity = ((t - 0.18) / 0.1).clamp(0.0, 1.0);
+          } else if (t < 0.62) {
+            rect = big;
+            opacity = 1;
+          } else {
+            final k = Curves.easeInOutCubic.transform((t - 0.62) / 0.38);
+            rect = Rect.lerp(big, widget.corner, k)!;
+            opacity = 1;
+          }
+        } else {
+          final k = t < 0.45
+              ? 0.0
+              : Curves.easeOutBack.transform((t - 0.45) / 0.55);
+          rect = Rect.fromCenter(
+            center: widget.corner.center,
+            width: widget.corner.width * k,
+            height: widget.corner.height * k,
+          );
+          opacity = k.clamp(0.0, 1.0);
+        }
+        return Stack(
+          children: [
+            Positioned.fromRect(
+              rect: rect,
+              child: Opacity(
+                opacity: opacity,
+                child: FittedBox(child: MoveClassDot(widget.cls, size: 40)),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
