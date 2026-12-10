@@ -114,6 +114,8 @@ class AnalysisBoardState extends State<AnalysisBoard> {
 
   @override
   void dispose() {
+    _rapidEnd?.cancel();
+    _holdTimer?.cancel();
     HardwareKeyboard.instance.removeHandler(_onKey);
     _debounce?.cancel();
     if (_engineOn) _app.runningEngine?.stop();
@@ -128,7 +130,42 @@ class AnalysisBoardState extends State<AnalysisBoard> {
   ({Piece piece, Square from, Square to, int id})? _trail;
   int _trailId = 0;
 
+  /// True while moves are being stepped through quickly (a held arrow key
+  /// or nav button); animations are skipped then.
+  bool _rapid = false;
+  Timer? _rapidEnd;
+  Timer? _holdTimer;
+  bool _held = false;
+
+  void _markRapid() {
+    _rapid = true;
+    _rapidEnd?.cancel();
+    _rapidEnd = Timer(const Duration(milliseconds: 220), () {
+      if (mounted) setState(() => _rapid = false);
+    });
+  }
+
+  /// Starts repeating [step] while a nav button is held down.
+  void _startHold(VoidCallback step) {
+    _held = false;
+    _holdTimer?.cancel();
+    _holdTimer = Timer(const Duration(milliseconds: 350), () {
+      _holdTimer = Timer.periodic(const Duration(milliseconds: 70), (_) {
+        if (!mounted) return;
+        _held = true;
+        _markRapid();
+        step();
+      });
+    });
+  }
+
+  void _stopHold() {
+    _holdTimer?.cancel();
+    _holdTimer = null;
+  }
+
   void goTo(MoveNode n, {bool trail = true}) {
+    if (_rapid) trail = false;
     final old = _current;
     ({Piece piece, Square from, Square to, int id})? t;
     if (trail && n.parent == old && n.move is NormalMove) {
@@ -232,6 +269,7 @@ class AnalysisBoardState extends State<AnalysisBoard> {
     if (!TickerMode.valuesOf(context).enabled) return false; // hidden tab
     final focused = FocusManager.instance.primaryFocus?.context?.widget;
     if (focused is EditableText) return false;
+    if (e is KeyRepeatEvent) _markRapid();
     switch (e.logicalKey) {
       case LogicalKeyboardKey.arrowLeft:
         _prev();
@@ -924,6 +962,7 @@ class AnalysisBoardState extends State<AnalysisBoard> {
               // A new move restarts the animation.
               key: ObjectKey(_current),
               cls: c,
+              animate: !_rapid,
               square: Rect.fromLTWH(x, y, sq, sq),
               corner: corner,
             );
@@ -1362,16 +1401,38 @@ class AnalysisBoardState extends State<AnalysisBoard> {
     Widget b(IconData i, String tip, VoidCallback? f) => Expanded(
       child: IconButton(tooltip: tip, onPressed: f, icon: Icon(i)),
     );
+    // Hold to step on and on.
+    Widget held(IconData i, String tip, VoidCallback? f) => Expanded(
+      child: Listener(
+        onPointerDown: f == null ? null : (_) => _startHold(f),
+        onPointerUp: (_) => _stopHold(),
+        onPointerCancel: (_) => _stopHold(),
+        child: IconButton(
+          tooltip: tip,
+          onPressed: f == null
+              ? null
+              : () {
+                  if (!_held) f();
+                  _held = false;
+                },
+          icon: Icon(i),
+        ),
+      ),
+    );
     return Container(
       height: 52,
       color: Palette.raised,
       child: Row(
         children: [
           b(Icons.first_page, '開頭', _first),
-          b(Icons.chevron_left, '上一步', _current.parent == null ? null : _prev),
-          b(
+          held(
+            Icons.chevron_left,
+            '上一步（按住連續）',
+            _current.parent == null ? null : _prev,
+          ),
+          held(
             Icons.chevron_right,
-            '下一步',
+            '下一步（按住連續）',
             _current.children.isEmpty ? null : _next,
           ),
           b(Icons.last_page, '最後', _last),
@@ -1586,7 +1647,9 @@ class ReviewBadge extends StatefulWidget {
     required this.cls,
     required this.square,
     required this.corner,
+    this.animate = true,
   });
+  final bool animate;
   final MoveClass cls;
   final Rect square;
   final Rect corner;
@@ -1609,7 +1672,7 @@ class ReviewBadgeState extends State<ReviewBadge>
   @override
   void initState() {
     super.initState();
-    if (widget.cls.isHighlight) _c.forward();
+    if (widget.cls.isHighlight && widget.animate) _c.forward();
   }
 
   @override
@@ -1630,7 +1693,9 @@ class ReviewBadgeState extends State<ReviewBadge>
       child: MoveClassDot(widget.cls, size: corner.width),
     );
     // Ordinary moves: the badge is simply there, no animation.
-    if (!widget.cls.isHighlight) return Stack(children: [dot]);
+    if (!widget.cls.isHighlight || !widget.animate) {
+      return Stack(children: [dot]);
+    }
     return AnimatedBuilder(animation: _c, builder: (context, _) => _frame(dot));
   }
 
