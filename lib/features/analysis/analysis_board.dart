@@ -1617,12 +1617,11 @@ class ReviewBadgeState extends State<ReviewBadge> {
     final sq = widget.square;
     const hold = Duration(milliseconds: 520);
     const flight = Duration(milliseconds: 300);
-    final color = moveClassColor(widget.cls);
     final glyph = widget.cls == MoveClass.brilliant ? '!!' : '!';
     final big = Rect.fromCenter(
       center: sq.center.translate(0, sq.height * 0.1),
-      width: sq.width * 0.62,
-      height: sq.height * 0.62,
+      width: sq.width * 0.46,
+      height: sq.height * 0.46,
     );
     final fly = corner.center - big.center;
     final shrink = corner.width / big.width;
@@ -1646,7 +1645,7 @@ class ReviewBadgeState extends State<ReviewBadge> {
       children: [
         Positioned.fromRect(
           rect: sq,
-          child: ColoredBox(color: color.withValues(alpha: 0.62))
+          child: ColoredBox(color: moveClassTint(widget.cls))
               .animate()
               .fadeIn(duration: 90.ms)
               .fadeOut(delay: hold, duration: flight),
@@ -1713,7 +1712,7 @@ class ReviewBadgeState extends State<ReviewBadge> {
                           widget.cls.label,
                           maxLines: 1,
                           style: TextStyle(
-                            color: color,
+                            color: moveClassLabelColor(widget.cls),
                             fontWeight: FontWeight.w900,
                             fontSize: tagH * 0.62,
                             height: 1,

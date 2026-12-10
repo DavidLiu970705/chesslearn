@@ -34,7 +34,7 @@ abstract final class Palette {
 }
 
 // Sampled from the reference sheet the user supplied.
-Color moveClassColor(MoveClass c) => switch (c) {
+Color _rawClassColor(MoveClass c) => switch (c) {
   MoveClass.brilliant => const Color(0xFF24C3A3),
   MoveClass.great => const Color(0xFF749ABF),
   MoveClass.best => const Color(0xFF81B64C),
@@ -178,3 +178,25 @@ final boardColors = ChessboardColorScheme(
   validMoves: const Color(0x55243140),
   validPremoves: const Color(0x40203085),
 );
+
+Color _hsl(Color c, {double sat = 1, double? light, double lift = 0}) {
+  final h = HSLColor.fromColor(c);
+  final l = light ?? h.lightness + (0.58 - h.lightness) * lift;
+  return h
+      .withSaturation((h.saturation * sat).clamp(0.0, 1.0))
+      .withLightness(l.clamp(0.0, 1.0))
+      .toColor();
+}
+
+/// Colour of a move class (badges, charts), toned down to chess.com's
+/// softer look.
+Color moveClassColor(MoveClass c) =>
+    _hsl(_rawClassColor(c), sat: 0.75, lift: 0.3);
+
+/// Soft colour for a class name written on white (the highlight tag).
+Color moveClassLabelColor(MoveClass c) =>
+    _hsl(_rawClassColor(c), sat: 0.57, light: 0.58);
+
+/// Tint laid over the square of a highlighted move.
+Color moveClassTint(MoveClass c) =>
+    _hsl(_rawClassColor(c), sat: 0.85, light: 0.36).withValues(alpha: 0.72);
