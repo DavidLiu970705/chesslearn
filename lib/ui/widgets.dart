@@ -182,7 +182,7 @@ class MoveClassDot extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = moveClassColor(c);
     final icon = switch (c) {
-      MoveClass.best => Icons.star_rounded,
+      MoveClass.best => Icons.star,
       MoveClass.excellent => Icons.thumb_up_rounded,
       MoveClass.good => Icons.check_rounded,
       MoveClass.book => Icons.menu_book_rounded,
@@ -198,47 +198,59 @@ class MoveClassDot extends StatelessWidget {
       MoveClass.blunder => '??',
       _ => '',
     };
+    // Flat disc with a soft grey drop shadow under it; bold white glyph with
+    // a hard shadow in a darker shade of the disc colour.
+    final glyphShadow = [
+      Shadow(
+        color: Color.lerp(color, Colors.black, 0.22)!,
+        offset: Offset(size * 0.02, size * 0.045),
+      ),
+    ];
+    final iconScale = switch (c) {
+      MoveClass.best => 0.72,
+      MoveClass.excellent => 0.6,
+      MoveClass.book => 0.64,
+      MoveClass.miss => 0.7,
+      _ => 0.68,
+    };
     return Container(
       width: size,
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        // Slightly lighter on top, like a glossy badge.
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color.lerp(color, Colors.white, 0.12)!, color],
-        ),
-        border: Border.all(
-          color: Color.lerp(color, Colors.black, 0.25)!,
-          width: size > 18 ? 1.2 : 0.8,
-        ),
-        boxShadow: const [
+        color: color,
+        boxShadow: [
           BoxShadow(
-            color: Color(0x55000000),
-            blurRadius: 2,
-            offset: Offset(0, 1),
+            color: const Color(0x4D000000),
+            blurRadius: size * 0.04,
+            offset: Offset(0, size * 0.04),
           ),
         ],
       ),
       child: icon != null
-          ? Icon(icon, size: size * 0.66, color: Colors.white)
+          ? Icon(
+              icon,
+              size: size * iconScale,
+              color: Colors.white,
+              shadows: glyphShadow,
+            )
           : glyph.isEmpty
           ? null
-          : Text(
-              glyph,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.white,
-                fontFamily: AppFonts.numerals,
-                fontSize: size * (glyph.length > 1 ? 0.56 : 0.66),
-                fontWeight: FontWeight.w800,
-                letterSpacing: -size * 0.04,
-                height: 1,
-                shadows: const [
-                  Shadow(color: Color(0x40000000), offset: Offset(0, 0.5)),
-                ],
+          : Padding(
+              padding: EdgeInsets.only(bottom: size * 0.02),
+              child: Text(
+                glyph,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontFamily: AppFonts.numerals,
+                  fontSize: size * (glyph.length > 1 ? 0.66 : 0.72),
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -size * 0.02,
+                  height: 1,
+                  shadows: glyphShadow,
+                ),
               ),
             ),
     );

@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+import 'package:chessground/chessground.dart' show PieceWidget;
 import 'package:dartchess/dartchess.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -98,8 +101,33 @@ class AnalysisBoardState extends State<AnalysisBoard> {
     super.dispose();
   }
 
-  void goTo(MoveNode n) {
-    setState(() => _current = n);
+  /// The piece the board is sliding right now (one step forward or back),
+  /// for the motion-blur trail.
+  ({Piece piece, Square from, Square to, int id})? _trail;
+  int _trailId = 0;
+
+  void goTo(MoveNode n, {bool trail = true}) {
+    final old = _current;
+    ({Piece piece, Square from, Square to, int id})? t;
+    if (trail && n.parent == old && n.move is NormalMove) {
+      final m = n.move! as NormalMove;
+      final p = n.position.board.pieceAt(m.to);
+      if (p != null) t = (piece: p, from: m.from, to: m.to, id: ++_trailId);
+    } else if (trail && old.parent == n && old.move is NormalMove) {
+      final m = old.move! as NormalMove;
+      final p = n.position.board.pieceAt(m.from);
+      if (p != null) t = (piece: p, from: m.to, to: m.from, id: ++_trailId);
+    }
+    // Castling moves two pieces; leave those to the board alone.
+    if (t != null &&
+        t.piece.role == Role.king &&
+        (t.from.file.value - t.to.file.value).abs() > 1) {
+      t = null;
+    }
+    setState(() {
+      _current = n;
+      _trail = t;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _revealSelected());
     widget.onPathChanged?.call(n.sanPath);
     _scheduleEngine();
@@ -138,7 +166,8 @@ class AnalysisBoardState extends State<AnalysisBoard> {
 
   void _onBoardMove(Move m) {
     final n = widget.tree.play(_current, m);
-    if (n != null) goTo(n);
+    // A dragged piece is already where it belongs: no trail.
+    if (n != null) goTo(n, trail: false);
   }
 
   /// A move of the recorded game (cannot be deleted or replaced).
@@ -345,6 +374,7 @@ class AnalysisBoardState extends State<AnalysisBoard> {
           const Positioned.fill(
             child: IgnorePointer(child: ColoredBox(color: Color(0x47131A21))),
           ),
+        ?_trailOverlay(),
         ?_classBadge(),
       ],
     );
@@ -549,6 +579,41 @@ class AnalysisBoardState extends State<AnalysisBoard> {
   }
 
   /// Classification badge on the destination square of the last move.
+  Widget? _trailOverlay() {
+    final t = _trail;
+    if (t == null) return null;
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final sq = box.biggest.shortestSide / 8;
+            final white = _orientation == Side.white;
+            Rect rect(Square s) {
+              final f = s.file.value, r = s.rank.value;
+              return Rect.fromLTWH(
+                (white ? f : 7 - f) * sq,
+                (white ? 7 - r : r) * sq,
+                sq,
+                sq,
+              );
+            }
+
+            return Stack(
+              children: [
+                _MotionTrail(
+                  key: ValueKey(t.id),
+                  piece: t.piece,
+                  from: rect(t.from),
+                  to: rect(t.to),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   Widget? _classBadge() {
     final a = _annotation(_current);
     final m = _current.move;
@@ -565,10 +630,12 @@ class AnalysisBoardState extends State<AnalysisBoard> {
             final white = _orientation == Side.white;
             final x = (white ? f : 7 - f) * sq;
             final y = (white ? 7 - r : r) * sq;
-            final size = (sq * 0.42).clamp(16.0, 30.0);
+            // Like the reference: about 0.37 of a square, centred just inside
+            // the top-right corner, overlapping the square above a little.
+            final size = (sq * 0.37).clamp(16.0, 36.0);
             final corner = Rect.fromLTWH(
-              (x + sq - size * 0.7).clamp(0.0, sq * 8 - size),
-              (y - size * 0.3).clamp(0.0, sq * 8 - size),
+              (x + sq - size * 0.65).clamp(0.0, sq * 8 - size),
+              (y - size * 0.42).clamp(0.0, sq * 8 - size),
               size,
               size,
             );
@@ -1257,16 +1324,12 @@ class _AnimatedBadgeState extends State<_AnimatedBadge> {
         children: [
           Positioned.fromRect(
             rect: corner,
-            child: MoveClassDot(widget.cls, size: corner.width)
-                .animate()
-                .fadeIn(delay: land, duration: 120.ms)
-                .scaleXY(
-                  begin: 0.2,
-                  end: 1,
-                  delay: land,
-                  duration: 650.ms,
-                  curve: Curves.elasticOut,
-                ),
+            // Ordinary moves: no animation, the badge just appears once the
+            // piece has landed.
+            child: MoveClassDot(
+              widget.cls,
+              size: corner.width,
+            ).animate().fadeIn(delay: land, duration: 1.ms),
           ),
         ],
       );
@@ -1367,6 +1430,91 @@ class _AnimatedBadgeState extends State<_AnimatedBadge> {
                   ),
         ),
       ],
+    );
+  }
+}
+
+/// A piece sliding between two squares, drawn as streaked, fading copies
+/// over the board's own move animation so moves look motion-blurred.
+class _MotionTrail extends StatefulWidget {
+  const _MotionTrail({
+    super.key,
+    required this.piece,
+    required this.from,
+    required this.to,
+  });
+  final Piece piece;
+  final Rect from;
+  final Rect to;
+
+  @override
+  State<_MotionTrail> createState() => _MotionTrailState();
+}
+
+class _MotionTrailState extends State<_MotionTrail>
+    with SingleTickerProviderStateMixin {
+  // Same length and curve as the board's piece animation.
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
+  )..forward();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = widget.to.center - widget.from.center;
+    final angle = math.atan2(d.dy, d.dx);
+    final sq = widget.from.width;
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) {
+        final t = _c.value;
+        if (t >= 1) return const SizedBox.shrink();
+        Widget ghost(double lag, double opacity) {
+          final p = Curves.easeInOutCubic.transform((t - lag).clamp(0.0, 1.0));
+          // Fastest in the middle of the move, so blur the most there.
+          final speed = math.sin(math.pi * p);
+          final rect = Rect.lerp(widget.from, widget.to, p)!;
+          return Positioned.fromRect(
+            rect: rect,
+            child: Opacity(
+              opacity: (opacity * speed).clamp(0.0, 1.0),
+              child: Transform.rotate(
+                angle: angle,
+                child: ImageFiltered(
+                  imageFilter: ui.ImageFilter.blur(
+                    sigmaX: 0.5 + sq * 0.16 * speed,
+                    sigmaY: 0.01,
+                    tileMode: TileMode.decal,
+                  ),
+                  child: Transform.rotate(
+                    angle: -angle,
+                    child: PieceWidget(
+                      piece: widget.piece,
+                      size: sq,
+                      pieceAssets: boardSettings.pieceAssets,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        return Stack(
+          children: [
+            ghost(0.16, 0.22),
+            ghost(0.10, 0.32),
+            ghost(0.05, 0.45),
+            ghost(0.0, 0.55),
+          ],
+        );
+      },
     );
   }
 }
