@@ -1079,7 +1079,12 @@ class _EvalBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = score;
-    final white = s == null ? 50.0 : winPercent(s.centipawns);
+    // A forced mate fills the bar completely for the mating side.
+    final white = s == null
+        ? 50.0
+        : s.isMate && s.mate != 0
+        ? (s.centipawns >= 0 ? 100.0 : 0.0)
+        : winPercent(s.centipawns);
     final whiteBottom = orientation == Side.white;
     final label = s == null
         ? ''
