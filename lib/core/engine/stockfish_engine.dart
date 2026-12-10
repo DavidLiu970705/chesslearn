@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:io';
 
 import 'package:stockfish_chess_engine/stockfish_chess_engine.dart';
@@ -60,7 +60,11 @@ class EngineStartError implements Exception {
 
 class _PluginEngine extends UciEngine {
   _PluginEngine(this._sf, Map<String, String> options)
-    : super(output: _sf.stdout, send: (l) => _sf.stdin = l, options: options);
+    : super(output: _sf.stdout, send: (l) => _sf.stdin = l, options: options) {
+    // The plugin runs Stockfish on a thread with a small (1 MB) stack on
+    // Windows; very deep searches overflow it and kill the whole app.
+    if (Platform.isWindows) maxDepth = 20;
+  }
 
   final Stockfish _sf;
 

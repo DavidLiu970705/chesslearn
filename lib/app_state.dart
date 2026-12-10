@@ -67,6 +67,8 @@ class AppState extends ChangeNotifier {
         InstalledEngine.fromJson((j as Map).cast<String, dynamic>()),
     ];
 
+    unawaited(_ensureDesktopStockfish());
+
     games = [
       for (final j in await store.readList('games')) ImportedGame.fromJson(j),
     ];
@@ -79,6 +81,38 @@ class AppState extends ChangeNotifier {
     eco = await compute(_parseEco, files);
     _openingCache.clear();
     notifyListeners();
+  }
+
+  /// The in-process Stockfish (plugin) runs on a thread with a 1 MB stack on
+  /// Windows and overflows on deep searches, crashing the app. On desktop we
+  /// therefore fetch the official Stockfish build once and switch to it.
+  Future<void> _ensureDesktopStockfish() async {
+    if (!Platform.isWindows ||
+        Platform.environment.containsKey('FLUTTER_TEST')) {
+      return;
+    }
+    InstalledEngine? sf() {
+      for (final e in installedEngines) {
+        if (e.catalogId == 'stockfish') return e;
+      }
+      return null;
+    }
+
+    if (sf() == null) {
+      try {
+        await installEngine(
+          engineCatalog.firstWhere((s) => s.id == 'stockfish'),
+        );
+      } catch (e) {
+        engineError = '無法自動下載 Stockfish：$e';
+        notifyListeners();
+        return;
+      }
+    }
+    final e = sf();
+    if (e != null && settings.selectedEngineId == builtinEngineId) {
+      await selectEngine(e.id);
+    }
   }
 
   Future<void> saveSettings() async {

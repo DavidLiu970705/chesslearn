@@ -1,4 +1,4 @@
-﻿// ignore_for_file: prefer_initializing_formals
+// ignore_for_file: prefer_initializing_formals
 
 import 'dart:async';
 
@@ -69,6 +69,10 @@ class UciEngine implements ChessEngine {
   /// UCI options to set after the handshake (e.g. Threads, Hash). Only the
   /// ones the engine declares are sent.
   final Map<String, String> options;
+
+  /// Hard cap on search depth (null = none). Used for engines that cannot
+  /// survive very deep searches.
+  int? maxDepth;
 
   StreamSubscription<String>? _sub;
   Completer<void>? _uciOk;
@@ -165,12 +169,16 @@ class UciEngine implements ChessEngine {
     _current = job;
     _send('setoption name MultiPV value ${job.multiPv}');
     _send('position fen ${job.fen}');
+    final cap = maxDepth;
+    final depth = job.depth == null || cap == null
+        ? (job.depth ?? cap)
+        : (job.depth! < cap ? job.depth : cap);
     _send(
       job.movetimeMs != null
-          ? 'go movetime ${job.movetimeMs}'
-          : job.depth == null
+          ? 'go movetime ${job.movetimeMs}${cap == null ? '' : ' depth $cap'}'
+          : depth == null
           ? 'go infinite'
-          : 'go depth ${job.depth}',
+          : 'go depth $depth',
     );
   }
 
