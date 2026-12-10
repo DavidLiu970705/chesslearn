@@ -1,16 +1,11 @@
-import 'package:material_ui/material_ui.dart';
+﻿import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'app_state.dart';
-import 'core/lessons/lessons.dart';
 import 'features/analysis/analysis_page.dart';
+import 'features/engines/engines_page.dart';
 import 'features/games/games_page.dart';
-import 'features/home/home_page.dart';
-import 'features/lessons/section_page.dart';
-import 'features/openings/openings_page.dart';
-import 'features/puzzles/puzzles_page.dart';
 import 'features/settings/settings_page.dart';
-import 'features/stats/stats_page.dart';
 import 'ui/theme.dart';
 
 void main() {
@@ -37,38 +32,18 @@ class ChessLearnApp extends StatelessWidget {
 }
 
 class _Dest {
-  const _Dest(this.section, this.label, this.icon, this.color);
-  final AppSection section;
+  const _Dest(this.label, this.icon, this.page);
   final String label;
   final IconData icon;
-  final Color? color;
+  final Widget page;
 }
 
 const _dests = [
-  _Dest(AppSection.home, '首頁', Icons.home_outlined, null),
-  _Dest(
-    AppSection.openings,
-    '開局',
-    Icons.account_tree_outlined,
-    Palette.opening,
-  ),
-  _Dest(
-    AppSection.middlegame,
-    '中局',
-    Icons.grid_view_rounded,
-    Palette.middlegame,
-  ),
-  _Dest(AppSection.endgame, '殘局', Icons.flag_outlined, Palette.endgame),
-  _Dest(AppSection.tactics, '戰術', Icons.bolt_outlined, Palette.tactics),
-  _Dest(AppSection.games, '對局', Icons.history, null),
-  _Dest(AppSection.stats, '數據', Icons.insights_outlined, null),
-  _Dest(AppSection.analysis, '分析', Icons.memory_outlined, null),
-  _Dest(AppSection.settings, '設定', Icons.settings_outlined, null),
+  _Dest('對局', Icons.history, GamesPage()),
+  _Dest('分析', Icons.biotech_outlined, AnalysisPage(embedded: true)),
+  _Dest('引擎', Icons.memory, EnginesPage()),
+  _Dest('設定', Icons.settings_outlined, SettingsPage()),
 ];
-
-/// Phones show the four learning sections plus Home in the bottom bar; the
-/// rest open from Home.
-const _phoneCount = 5;
 
 /// Navigation rail on desktop / tablets, bottom bar on phones.
 class HomeShell extends StatefulWidget {
@@ -80,47 +55,12 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
 
-  Widget _page(AppSection s) => switch (s) {
-    AppSection.home => HomePage(onOpen: _open),
-    AppSection.openings => const OpeningsPage(),
-    AppSection.middlegame => const SectionPage(
-      section: LessonSection.middlegame,
-    ),
-    AppSection.endgame => const SectionPage(section: LessonSection.endgame),
-    AppSection.tactics => const PuzzlesPage(embedded: true),
-    AppSection.games => const GamesPage(),
-    AppSection.stats => const StatsPage(embedded: true),
-    AppSection.analysis => const AnalysisPage(embedded: true),
-    AppSection.settings => const SettingsPage(),
-  };
-
-  bool get _wide => MediaQuery.sizeOf(context).width > 720;
-
-  void _open(AppSection s) {
-    final i = _dests.indexWhere((d) => d.section == s);
-    if (_wide || i < _phoneCount) {
-      setState(() => _index = i);
-    } else {
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => switch (s) {
-            AppSection.stats => const StatsPage(),
-            AppSection.analysis => const AnalysisPage(),
-            _ => _page(s),
-          },
-        ),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final wide = _wide;
-    final shown = wide ? _dests : _dests.take(_phoneCount).toList();
-    if (_index >= shown.length) _index = 0;
+    final wide = MediaQuery.sizeOf(context).width > 720;
     final body = IndexedStack(
       index: _index,
-      children: [for (final d in shown) _page(d.section)],
+      children: [for (final d in _dests) d.page],
     );
     if (wide) {
       return Scaffold(
@@ -135,14 +75,11 @@ class _HomeShellState extends State<HomeShell> {
                 child: Icon(Icons.extension, color: Palette.brass, size: 28),
               ),
               destinations: [
-                for (final d in shown)
+                for (final d in _dests)
                   NavigationRailDestination(
-                    icon: Icon(d.icon, color: d.color),
-                    selectedIcon: Icon(d.icon, color: d.color ?? Palette.brass),
+                    icon: Icon(d.icon),
+                    selectedIcon: Icon(d.icon, color: Palette.brass),
                     label: Text(d.label),
-                    padding: d.section == AppSection.games
-                        ? const EdgeInsets.only(top: 18)
-                        : EdgeInsets.zero,
                   ),
               ],
             ),
@@ -158,11 +95,8 @@ class _HomeShellState extends State<HomeShell> {
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: [
-          for (final d in shown)
-            NavigationDestination(
-              icon: Icon(d.icon, color: d.color),
-              label: d.label,
-            ),
+          for (final d in _dests)
+            NavigationDestination(icon: Icon(d.icon), label: d.label),
         ],
       ),
     );

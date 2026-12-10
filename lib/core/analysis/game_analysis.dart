@@ -1,4 +1,4 @@
-import 'package:dartchess/dartchess.dart';
+﻿import 'package:dartchess/dartchess.dart';
 
 import '../chess_utils.dart';
 import '../engine/engine.dart';
@@ -109,10 +109,13 @@ class SideSummary {
 }
 
 class GameAnalysis {
-  GameAnalysis({required this.moves, required this.depth});
+  GameAnalysis({required this.moves, required this.depth, this.engine});
 
   final List<AnalyzedMove> moves;
   final int depth;
+
+  /// Name of the engine that produced this review (null for old reviews).
+  String? engine;
 
   SideSummary side(Side s) => SideSummary([
     for (final m in moves)
@@ -121,11 +124,13 @@ class GameAnalysis {
 
   Map<String, dynamic> toJson() => {
     'depth': depth,
+    'engine': engine,
     'moves': [for (final m in moves) m.toJson()],
   };
 
   factory GameAnalysis.fromJson(Map<String, dynamic> j) => GameAnalysis(
     depth: j['depth'] as int,
+    engine: j['engine'] as String?,
     moves: [
       for (final m in j['moves'] as List)
         AnalyzedMove.fromJson(m as Map<String, dynamic>),

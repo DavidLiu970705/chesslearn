@@ -20,19 +20,8 @@ void main() {
     await tester.runAsync(state.load);
     await tester.pump();
     expect(state.eco, isNotNull);
-    expect(find.text('從一個開局開始'), findsOneWidget);
 
-    for (final label in [
-      '開局',
-      '中局',
-      '殘局',
-      '戰術',
-      '對局',
-      '數據',
-      '分析',
-      '設定',
-      '首頁',
-    ]) {
+    for (final label in ['分析', '設定', '對局']) {
       await tester.tap(
         find.descendant(
           of: find.byType(NavigationRail),
@@ -42,7 +31,6 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(tester.takeException(), isNull, reason: label);
     }
-    expect(find.text('Lucena Position', skipOffstage: false), findsWidgets);
     expect(find.text('chess.com 帳號名稱', skipOffstage: false), findsWidgets);
   });
 }

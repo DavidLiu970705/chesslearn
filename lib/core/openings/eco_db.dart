@@ -1,7 +1,6 @@
-import 'package:dartchess/dartchess.dart';
+﻿import 'package:dartchess/dartchess.dart';
 
 import '../chess_utils.dart';
-import 'categories.dart';
 
 /// One named opening line from lichess-org/chess-openings (CC0).
 class OpeningEntry {
@@ -10,7 +9,7 @@ class OpeningEntry {
     required this.name,
     required this.sans,
     required this.epd,
-  }) : categories = categorize(name, sans);
+  });
 
   final String eco;
   final String name;
@@ -18,7 +17,6 @@ class OpeningEntry {
 
   /// FEN without move counters, so transpositions match.
   final String epd;
-  final Set<OpeningCategory> categories;
 
   /// "Sicilian Defense: Najdorf Variation" → "Sicilian Defense".
   String get family => name.split(':').first.trim();
@@ -80,11 +78,6 @@ class EcoDb {
     }
     return (opening: found, bookPlies: lastBookPly);
   }
-
-  List<OpeningEntry> inCategory(OpeningCategory c) => [
-    for (final e in entries)
-      if (e.categories.contains(c)) e,
-  ];
 
   List<OpeningEntry> search(String q) {
     final s = q.toLowerCase();

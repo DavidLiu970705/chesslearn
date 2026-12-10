@@ -1,4 +1,4 @@
-// ignore_for_file: prefer_initializing_formals
+﻿// ignore_for_file: prefer_initializing_formals
 
 import 'dart:async';
 
@@ -30,11 +30,15 @@ class EngineEval {
 abstract class ChessEngine {
   Future<void> start();
 
-  /// Analyses [fen] to [depth]. Calls are queued; only one search runs at a time.
+  /// Name the engine reports for itself (`id name ...`), once started.
+  String? get name;
+
+  /// Analyses [fen] to [depth] (null = until [stop]). Calls are queued; only
+  /// one search runs at a time.
   /// [onProgress] receives intermediate results (for a live eval bar).
   Future<EngineEval> analyse(
     String fen, {
-    int depth = 14,
+    int? depth = 14,
     int multiPv = 1,
     void Function(EngineEval partial)? onProgress,
   });
@@ -54,16 +58,29 @@ class UciEngine implements ChessEngine {
   UciEngine({
     required Stream<String> output,
     required void Function(String) send,
+    this.options = const {},
   }) : _output = output,
        _send = send;
 
   final Stream<String> _output;
   final void Function(String) _send;
+
+  /// UCI options to set after the handshake (e.g. Threads, Hash). Only the
+  /// ones the engine declares are sent.
+  final Map<String, String> options;
+
   StreamSubscription<String>? _sub;
+  Completer<void>? _uciOk;
   Completer<void>? _readyCompleter;
   _Job? _current;
   final _queue = <_Job>[];
   bool _started = false;
+
+  @override
+  String? name;
+
+  /// Option names the engine declared, lower-cased.
+  final declaredOptions = <String>{};
 
   @override
   Future<void> start() async {
@@ -71,19 +88,42 @@ class UciEngine implements ChessEngine {
     _started = true;
     _sub = _output
         .expand((chunk) => chunk.split('\n'))
+        .map((l) => l.trimRight())
         .where((l) => l.trim().isNotEmpty)
         .listen(_onLine);
+    _uciOk = Completer<void>();
     _send('uci');
+    await _uciOk!.future.timeout(const Duration(seconds: 20));
+    for (final e in options.entries) {
+      if (declaredOptions.contains(e.key.toLowerCase())) {
+        _send('setoption name ${e.key} value ${e.value}');
+      }
+    }
     await _isReady();
   }
 
   Future<void> _isReady() {
     _readyCompleter = Completer<void>();
     _send('isready');
-    return _readyCompleter!.future.timeout(const Duration(seconds: 20));
+    return _readyCompleter!.future.timeout(const Duration(seconds: 30));
   }
 
   void _onLine(String line) {
+    if (line.startsWith('id name ')) {
+      name = line.substring(8).trim();
+      return;
+    }
+    if (line.startsWith('option name ')) {
+      final rest = line.substring(12);
+      final i = rest.indexOf(' type ');
+      declaredOptions.add((i < 0 ? rest : rest.substring(0, i)).toLowerCase());
+      return;
+    }
+    if (line.startsWith('uciok')) {
+      _uciOk?.complete();
+      _uciOk = null;
+      return;
+    }
     if (line.startsWith('readyok')) {
       _readyCompleter?.complete();
       _readyCompleter = null;
@@ -107,7 +147,7 @@ class UciEngine implements ChessEngine {
   @override
   Future<EngineEval> analyse(
     String fen, {
-    int depth = 14,
+    int? depth = 14,
     int multiPv = 1,
     void Function(EngineEval partial)? onProgress,
   }) {
@@ -123,7 +163,7 @@ class UciEngine implements ChessEngine {
     _current = job;
     _send('setoption name MultiPV value ${job.multiPv}');
     _send('position fen ${job.fen}');
-    _send('go depth ${job.depth}');
+    _send(job.depth == null ? 'go infinite' : 'go depth ${job.depth}');
   }
 
   @override
@@ -152,7 +192,7 @@ class _Job {
     : whiteToMove = fen.split(' ').elementAtOrNull(1) != 'b';
 
   final String fen;
-  final int depth;
+  final int? depth;
   final int multiPv;
   final bool whiteToMove;
   final void Function(EngineEval)? onProgress;

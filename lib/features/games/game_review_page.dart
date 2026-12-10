@@ -1,4 +1,4 @@
-import 'package:dartchess/dartchess.dart';
+﻿import 'package:dartchess/dartchess.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -8,7 +8,6 @@ import '../../core/analysis/game_analysis.dart';
 import '../../core/chess_utils.dart';
 import '../../core/chesscom/chesscom_client.dart';
 import '../../core/move_tree.dart';
-import '../../core/openings/repertoire.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../analysis/analysis_board.dart';
@@ -26,26 +25,6 @@ class GameReviewPage extends StatefulWidget {
 class _GameReviewPageState extends State<GameReviewPage> {
   late final MoveTree _tree = MoveTree.fromSans(widget.game.sans);
   bool _showReport = true;
-
-  Future<void> _saveOpening() async {
-    final app = context.read<AppState>();
-    final id = app.eco?.identify(replaySan(widget.game.sans));
-    final plies = (id?.bookPlies ?? 0) > 0 ? id!.bookPlies : 10;
-    final sans = widget.game.sans.take(plies).toList();
-    await app.upsertLine(
-      RepertoireLine(
-        id: 'game-${DateTime.now().microsecondsSinceEpoch}',
-        name: id?.opening?.name ?? 'vs ${widget.game.opponent}',
-        side: widget.game.userColor,
-        sans: sans,
-        tags: {'From my games'},
-      ),
-    );
-    if (mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('已加入開局庫：${formatLine(sans)}')));
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -68,11 +47,6 @@ class _GameReviewPageState extends State<GameReviewPage> {
               onPressed: () => setState(() => _showReport = !_showReport),
               icon: Icon(_showReport ? Icons.expand_less : Icons.insights),
             ),
-          IconButton(
-            tooltip: '把這盤的開局存進開局庫',
-            icon: const Icon(Icons.bookmark_add_outlined),
-            onPressed: _saveOpening,
-          ),
           const SizedBox(width: 8),
         ],
       ),
@@ -90,7 +64,7 @@ class _GameReviewPageState extends State<GameReviewPage> {
                       child: analysing
                           ? LinearProgressIndicator(value: app.analysisProgress)
                           : Text(
-                              '用 Stockfish（深度 ${app.settings.analysisDepth}）逐步分析，找出 Brilliant、Blunder 和轉折點',
+                              '用 ${app.selectedEngine.name}（深度 ${app.settings.analysisDepth}）逐步分析，找出 Brilliant、Blunder 和轉折點',
                             ),
                     ),
                     const SizedBox(width: 12),

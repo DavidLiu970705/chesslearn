@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:dartchess/dartchess.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -60,12 +60,14 @@ class AnalysisBoardState extends State<AnalysisBoard> {
   final _focus = FocusNode();
   final _tableScroll = ScrollController();
   final _selectedKey = GlobalKey();
+  late final AppState _app;
 
   MoveNode get current => _current;
 
   @override
   void initState() {
     super.initState();
+    _app = context.read<AppState>();
     _current = widget.startAtEnd && widget.tree.mainline.isNotEmpty
         ? widget.tree.mainline.last
         : widget.tree.root;
@@ -74,6 +76,7 @@ class AnalysisBoardState extends State<AnalysisBoard> {
   @override
   void dispose() {
     _debounce?.cancel();
+    if (_engineOn) _app.runningEngine?.stop();
     _token++;
     _focus.dispose();
     _tableScroll.dispose();
@@ -165,7 +168,7 @@ class AnalysisBoardState extends State<AnalysisBoard> {
       engine.stop();
       await engine.analyse(
         pos.fen,
-        depth: 20,
+        depth: null, // until the position changes
         multiPv: 3,
         onProgress: (e) {
           if (mounted && my == _token) setState(() => _eval = e);
@@ -188,7 +191,7 @@ class AnalysisBoardState extends State<AnalysisBoard> {
       _scheduleEngine();
     } else {
       _token++;
-      context.read<AppState>().engine().then((e) => e.stop());
+      _app.runningEngine?.stop();
     }
   }
 
@@ -386,13 +389,19 @@ class AnalysisBoardState extends State<AnalysisBoard> {
                 ),
               ),
               Expanded(
-                child: Text(
-                  _engineMsg ??
-                      (_engineOn
-                          ? 'Stockfish · depth ${e?.depth ?? 0}'
-                          : 'Engine off'),
-                  style: const TextStyle(color: Palette.muted, fontSize: 12),
-                  overflow: TextOverflow.ellipsis,
+                child: _EnginePicker(
+                  status:
+                      _engineMsg ??
+                      (_engineOn ? 'depth ${e?.depth ?? 0}' : '引擎關閉'),
+                  onSelect: (id) async {
+                    _token++;
+                    setState(() {
+                      _eval = null;
+                      _engineMsg = null;
+                    });
+                    await _app.selectEngine(id);
+                    _scheduleEngine();
+                  },
                 ),
               ),
               IconButton(
@@ -797,6 +806,48 @@ class _EvalGraph extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Shows the current engine; tap to switch to another installed engine.
+class _EnginePicker extends StatelessWidget {
+  const _EnginePicker({required this.status, required this.onSelect});
+  final String status;
+  final Future<void> Function(String id) onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final current = app.selectedEngine;
+    return PopupMenuButton<String>(
+      tooltip: '切換引擎',
+      initialValue: current.id,
+      onSelected: onSelect,
+      itemBuilder: (_) => [
+        for (final e in app.engines)
+          PopupMenuItem(value: e.id, child: Text(e.name)),
+      ],
+      child: Row(
+        children: [
+          Flexible(
+            child: Text(
+              current.name,
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const Icon(Icons.arrow_drop_down, size: 18),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              status,
+              style: const TextStyle(color: Palette.muted, fontSize: 12),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
       ),
     );
   }

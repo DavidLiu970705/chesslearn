@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:chesslearn/core/engine/engine.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +9,9 @@ class FakeUci {
   final sent = <String>[];
   void send(String l) {
     sent.add(l);
+    if (l == 'uci') {
+      scheduleMicrotask(() => out.add('id name Fake 1\nuciok'));
+    }
     if (l == 'isready') scheduleMicrotask(() => out.add('readyok'));
     if (l.startsWith('go')) {
       scheduleMicrotask(() {

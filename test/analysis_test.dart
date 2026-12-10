@@ -1,4 +1,4 @@
-import 'package:chesslearn/core/analysis/accuracy.dart';
+﻿import 'package:chesslearn/core/analysis/accuracy.dart';
 import 'package:chesslearn/core/analysis/game_analysis.dart';
 import 'package:chesslearn/core/chess_utils.dart';
 import 'package:chesslearn/core/engine/engine.dart';
@@ -12,20 +12,22 @@ class ScriptedEngine implements ChessEngine {
   final Map<String, int> evals;
   final Map<String, String> best;
   @override
+  String? get name => 'Scripted';
+  @override
   Future<void> start() async {}
   @override
   Future<EngineEval> analyse(
     String fen, {
-    int depth = 14,
+    int? depth = 14,
     int multiPv = 1,
     void Function(EngineEval)? onProgress,
   }) async {
     final s = EngineScore.cp(evals[fen] ?? 0);
     return EngineEval(
       fen: fen,
-      depth: depth,
+      depth: depth ?? 0,
       lines: [
-        UciInfo(depth: depth, multiPv: 1, score: s, pv: [best[fen] ?? '']),
+        UciInfo(depth: depth ?? 0, multiPv: 1, score: s, pv: [best[fen] ?? '']),
       ],
       bestMove: best[fen],
     );

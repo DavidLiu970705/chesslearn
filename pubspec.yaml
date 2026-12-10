@@ -1,5 +1,5 @@
-name: chesslearn
-description: "Open-source chess learning app: opening repertoire, game analysis with Stockfish, tactics."
+﻿name: chesslearn
+description: "Chess game analysis app: import chess.com games and analyse them with UCI engines."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -43,6 +43,9 @@ dependencies:
   path_provider: ^2.1.6
   fl_chart: ^1.3.2
   shared_preferences: ^2.5.6
+  archive: ^4.7.1
+  file_picker: ^13.6.1
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:
@@ -62,7 +65,6 @@ dev_dependencies:
 flutter:
   assets:
     - assets/openings/
-    - assets/puzzles/
 
   fonts:
     - family: Archivo

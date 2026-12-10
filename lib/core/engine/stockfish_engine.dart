@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:io';
 
 import 'package:stockfish_chess_engine/stockfish_chess_engine.dart';
@@ -6,33 +6,61 @@ import 'package:stockfish_chess_engine/stockfish_chess_engine_state.dart';
 
 import 'engine.dart';
 
-/// Creates the engine used by the app.
+/// Creates an engine.
 ///
-/// * Default: Stockfish compiled into the app (Android, Windows, macOS, Linux)
-///   through the `stockfish_chess_engine` plugin (GPLv3).
-/// * If [customBinaryPath] is set (desktop only), launches that UCI binary
-///   instead, so a user can plug in a newer Stockfish or another engine.
-Future<ChessEngine> createEngine({String? customBinaryPath}) async {
-  if (customBinaryPath != null &&
-      customBinaryPath.isNotEmpty &&
+/// * [binaryPath] null or empty: Stockfish compiled into the app through the
+///   `stockfish_chess_engine` plugin (GPLv3).
+/// * Otherwise (desktop only): launches that UCI executable as a child
+///   process, with its own folder as the working directory so engines that
+///   load network files next to themselves find them.
+Future<ChessEngine> createEngine({
+  String? binaryPath,
+  Map<String, String> options = const {},
+}) async {
+  if (binaryPath != null &&
+      binaryPath.isNotEmpty &&
       (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
-    final p = await Process.start(customBinaryPath, const []);
+    final p = await Process.start(
+      binaryPath,
+      const [],
+      workingDirectory: File(binaryPath).parent.path,
+    );
     final out = p.stdout
         .transform(const SystemEncoding().decoder)
         .asBroadcastStream();
-    final engine = _ProcessEngine(p, out);
-    await engine.start();
+    // Drain stderr so a chatty engine never blocks on a full pipe.
+    p.stderr.drain<void>();
+    final engine = _ProcessEngine(p, out, options);
+    try {
+      // An exit during the handshake (e.g. a build this CPU cannot run)
+      // fails at once instead of waiting for the timeout.
+      await Future.any<void>([
+        engine.start(),
+        p.exitCode.then<void>((c) => throw StateError('結束代碼 $c')),
+      ]).timeout(const Duration(seconds: 30));
+    } catch (e) {
+      p.kill();
+      throw EngineStartError(binaryPath, e);
+    }
     return engine;
   }
   final sf = await stockfishAsync();
-  final engine = _PluginEngine(sf);
+  final engine = _PluginEngine(sf, options);
   await engine.start();
   return engine;
 }
 
+class EngineStartError implements Exception {
+  EngineStartError(this.path, this.cause);
+  final String path;
+  final Object cause;
+  @override
+  String toString() => '引擎無法啟動（$path）：$cause';
+}
+
 class _PluginEngine extends UciEngine {
-  _PluginEngine(this._sf)
-    : super(output: _sf.stdout, send: (l) => _sf.stdin = l);
+  _PluginEngine(this._sf, Map<String, String> options)
+    : super(output: _sf.stdout, send: (l) => _sf.stdin = l, options: options);
 
   final Stockfish _sf;
 
@@ -44,15 +72,29 @@ class _PluginEngine extends UciEngine {
 }
 
 class _ProcessEngine extends UciEngine {
-  _ProcessEngine(this._p, Stream<String> out)
-    : super(output: out, send: (l) => _p.stdin.writeln(l));
+  _ProcessEngine(Process p, Stream<String> out, Map<String, String> options)
+    : _p = p,
+      super(
+        output: out,
+        send: (l) {
+          try {
+            p.stdin.writeln(l);
+          } catch (_) {}
+        },
+        options: options,
+      ) {
+    // Writing to an engine that has exited must not crash the app.
+    p.stdin.done.catchError((Object _) {});
+  }
 
   final Process _p;
 
   @override
   Future<void> dispose() async {
     await super.dispose();
-    _p.stdin.writeln('quit');
+    try {
+      _p.stdin.writeln('quit');
+    } catch (_) {}
     await Future<void>.delayed(const Duration(milliseconds: 200));
     _p.kill();
   }
