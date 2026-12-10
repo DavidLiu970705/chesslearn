@@ -562,7 +562,18 @@ class AnalysisBoardState extends State<AnalysisBoard> {
     return Column(
       children: [
         if (!hasReview) _engineStrip(compact: true),
-        _coach(onVariation),
+        // Fixed height, so a longer comment never pushes the board down.
+        if (hasReview || onVariation)
+          SizedBox(
+            height: 84,
+            child: ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.topCenter,
+                maxHeight: double.infinity,
+                child: _coach(onVariation),
+              ),
+            ),
+          ),
         Expanded(
           child: LayoutBuilder(
             builder: (context, c) {

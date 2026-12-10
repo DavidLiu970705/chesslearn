@@ -173,9 +173,47 @@ class _Report extends StatelessWidget {
     MoveClass.blunder,
   ];
 
+  /// A time row in the phone summary: label on the left (may wrap), the
+  /// values under each player.
+  Widget _phoneTimeRow(
+    String label,
+    String a,
+    String b,
+    double lw,
+    Color? color,
+  ) {
+    final style = TextStyle(
+      fontFamily: AppFonts.numerals,
+      fontSize: 22,
+      fontWeight: FontWeight.w800,
+      color: color,
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          SizedBox(
+            width: lw,
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+            ),
+          ),
+          Expanded(
+            child: Center(child: Text(a, style: style)),
+          ),
+          const SizedBox(width: 44),
+          Expanded(
+            child: Center(child: Text(b, style: style)),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// Average think per move, and mistakes made while short of time (under
   /// 15% of the starting clock, or 10 seconds).
-  List<Widget> _timeRows(double lw) {
+  List<Widget> _timeRows(double lw, {bool phone = false}) {
     final spent = game.timeSpent;
     final clocks = game.clocks;
     final base = parseTimeControl(game.timeControl)?.base.toDouble();
@@ -203,34 +241,36 @@ class _Report extends StatelessWidget {
       return n;
     }
 
-    Widget row(String label, String a, String b, {Color? color}) => SizedBox(
-      height: 28,
-      child: Row(
-        children: [
-          for (final (i, v) in [a, label, b].indexed)
-            i == 1
-                ? SizedBox(
-                    width: lw,
-                    child: Text(
-                      v,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 13),
-                    ),
-                  )
-                : Expanded(
-                    child: Text(
-                      v,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
-                        color: color,
-                      ),
-                    ),
-                  ),
-        ],
-      ),
-    );
+    Widget row(String label, String a, String b, {Color? color}) => phone
+        ? _phoneTimeRow(label, a, b, lw, color)
+        : SizedBox(
+            height: 28,
+            child: Row(
+              children: [
+                for (final (i, v) in [a, label, b].indexed)
+                  i == 1
+                      ? SizedBox(
+                          width: lw,
+                          child: Text(
+                            v,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                        )
+                      : Expanded(
+                          child: Text(
+                            v,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15,
+                              color: color,
+                            ),
+                          ),
+                        ),
+              ],
+            ),
+          );
     final pw = pressured(Side.white), pb = pressured(Side.black);
     return [
       const Divider(height: 22),
