@@ -1,4 +1,4 @@
-﻿import 'package:dartchess/dartchess.dart';
+import 'package:dartchess/dartchess.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -228,28 +228,40 @@ class _Report extends StatelessWidget {
                 ),
             ],
           );
-          final heads = Row(
+          // Everything about accuracy sits together: players and overall
+          // accuracy, then the per-phase accuracy in the same two columns.
+          final accuracy = Column(
             children: [
-              sideHead(game.white, w, game.userColor == Side.white),
-              sideHead(game.black, b, game.userColor == Side.black),
+              Row(
+                children: [
+                  sideHead(game.white, w, game.userColor == Side.white),
+                  const SizedBox(width: _PhaseRows.labelWidth),
+                  sideHead(game.black, b, game.userColor == Side.black),
+                ],
+              ),
+              const SizedBox(height: 8),
+              _PhaseRows(w: w, b: b),
+              if (analysis.engine != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    '${analysis.engine} · 平均深度 ${analysis.depth}',
+                    style: const TextStyle(color: Palette.muted, fontSize: 11),
+                  ),
+                ),
             ],
           );
           if (c.maxWidth > 760) {
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(flex: 5, child: heads),
-                const SizedBox(width: 16),
+                Expanded(flex: 6, child: accuracy),
+                const SizedBox(width: 24),
                 Expanded(flex: 4, child: table),
-                const SizedBox(width: 16),
-                Expanded(
-                  flex: 4,
-                  child: _PhaseRows(w: w, b: b),
-                ),
               ],
             );
           }
-          return Column(children: [heads, const SizedBox(height: 10), table]);
+          return Column(children: [accuracy, const Divider(height: 20), table]);
         },
       ),
     );
@@ -260,29 +272,31 @@ class _PhaseRows extends StatelessWidget {
   const _PhaseRows({required this.w, required this.b});
   final SideSummary w, b;
 
+  /// Width of the middle label column (shared with the player heads above).
+  static const labelWidth = 72.0;
+
   @override
   Widget build(BuildContext context) {
     Widget row(String label, double? x, double? y) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         children: [
-          SizedBox(
-            width: 40,
+          Expanded(
             child: Text(
               x?.toStringAsFixed(0) ?? '–',
               textAlign: TextAlign.center,
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
-          Expanded(
+          SizedBox(
+            width: labelWidth,
             child: Text(
               label,
               textAlign: TextAlign.center,
               style: const TextStyle(color: Palette.muted),
             ),
           ),
-          SizedBox(
-            width: 40,
+          Expanded(
             child: Text(
               y?.toStringAsFixed(0) ?? '–',
               textAlign: TextAlign.center,
@@ -295,17 +309,17 @@ class _PhaseRows extends StatelessWidget {
     return Column(
       children: [
         row(
-          'Opening',
+          '開局',
           w.phaseAccuracy(GamePhase.opening),
           b.phaseAccuracy(GamePhase.opening),
         ),
         row(
-          'Middlegame',
+          '中局',
           w.phaseAccuracy(GamePhase.middlegame),
           b.phaseAccuracy(GamePhase.middlegame),
         ),
         row(
-          'Endgame',
+          '殘局',
           w.phaseAccuracy(GamePhase.endgame),
           b.phaseAccuracy(GamePhase.endgame),
         ),
