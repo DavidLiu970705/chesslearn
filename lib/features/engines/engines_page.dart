@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -49,27 +51,36 @@ class EnginesPage extends StatelessWidget {
           const SizedBox(height: 16),
           const _ResourcesPanel(),
           const SizedBox(height: 16),
-          Panel(
-            title: '可下載的引擎',
-            trailing: Text(
-              '這台電腦：${detectCpuTier().label}',
-              style: const TextStyle(color: Palette.muted, fontSize: 12),
-            ),
-            child: Column(
-              children: [
-                for (final s in engineCatalog)
-                  _CatalogTile(spec: s, installed: installedIds.contains(s.id)),
-                const Padding(
-                  padding: EdgeInsets.only(top: 12),
-                  child: Text(
-                    '引擎都從作者在 GitHub 的官方發行版下載，會自動挑這台電腦能跑的最快版本。'
-                    'Torch 是 chess.com 的閉源引擎，沒有公開下載，所以無法加入。',
-                    style: TextStyle(color: Palette.muted, fontSize: 12),
+          if (!Platform.isWindows)
+            const Text(
+              '這個平台使用內建的 Stockfish。下載其他引擎目前只支援 Windows。',
+              style: TextStyle(color: Palette.muted, fontSize: 12),
+            )
+          else
+            Panel(
+              title: '可下載的引擎',
+              trailing: Text(
+                '這台電腦：${detectCpuTier().label}',
+                style: const TextStyle(color: Palette.muted, fontSize: 12),
+              ),
+              child: Column(
+                children: [
+                  for (final s in engineCatalog)
+                    _CatalogTile(
+                      spec: s,
+                      installed: installedIds.contains(s.id),
+                    ),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: Text(
+                      '引擎都從作者在 GitHub 的官方發行版下載，會自動挑這台電腦能跑的最快版本。'
+                      'Torch 是 chess.com 的閉源引擎，沒有公開下載，所以無法加入。',
+                      style: TextStyle(color: Palette.muted, fontSize: 12),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
         ],
       ),
     );
