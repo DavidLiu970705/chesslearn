@@ -14,6 +14,7 @@ import 'core/engine/engine_catalog.dart';
 import 'core/engine/engine_manager.dart';
 import 'core/engine/stockfish_engine.dart';
 import 'core/openings/eco_db.dart';
+import 'core/openings/opening_book.dart';
 import 'core/storage/local_store.dart';
 
 Future<EcoDb> _parseEco(List<String> files) async => EcoDb.fromTsv(files);
@@ -87,6 +88,9 @@ class AppState extends ChangeNotifier {
 
   /// Opening book, used to mark book moves and name openings.
   EcoDb? eco;
+
+  /// The library as a move tree, with the curated catalogue on top.
+  OpeningBook? book;
   List<ImportedGame> games = [];
 
   ChessEngine? _engine;
@@ -133,6 +137,7 @@ class AppState extends ChangeNotifier {
         rootBundle.loadString('assets/openings/$l.tsv'),
     ]);
     eco = await compute(_parseEco, files);
+    book = OpeningBook(eco!);
     _openingCache.clear();
     notifyListeners();
   }

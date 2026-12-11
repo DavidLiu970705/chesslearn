@@ -8,12 +8,14 @@ class OpeningEntry {
     required this.eco,
     required this.name,
     required this.sans,
+    required this.ucis,
     required this.epd,
   });
 
   final String eco;
   final String name;
   final List<String> sans;
+  final List<String> ucis;
 
   /// FEN without move counters, so transpositions match.
   final String epd;
@@ -49,6 +51,7 @@ class EcoDb {
             eco: cols[0].trim(),
             name: cols[1].trim(),
             sans: [for (final m in replay) m.san],
+            ucis: [for (final m in replay) m.uci],
             epd: epdOf(replay.last.after),
           ),
         );

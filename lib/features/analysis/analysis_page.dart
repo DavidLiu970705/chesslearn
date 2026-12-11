@@ -9,7 +9,9 @@ import 'package:provider/provider.dart';
 import '../../app_state.dart';
 import '../../core/chess_utils.dart';
 import '../../core/move_tree.dart';
+import '../../core/openings/opening_book.dart';
 import '../../ui/theme.dart';
+import '../openings/opening_panel.dart';
 import 'analysis_board.dart';
 import 'board_editor_page.dart';
 
@@ -19,9 +21,15 @@ class AnalysisPage extends StatefulWidget {
     super.key,
     this.initialSans = const [],
     this.embedded = false,
+    this.orientation = Side.white,
+    this.openingMode = false,
   });
 
   final List<String> initialSans;
+  final Side orientation;
+
+  /// Opened from the opening library: titled by the opening, back button.
+  final bool openingMode;
 
   /// True when shown as a top-level section (no back button).
   final bool embedded;
@@ -38,10 +46,99 @@ class _AnalysisPageState extends State<AnalysisPage> {
   /// True when the board starts from a set-up position (no opening names).
   bool get _customStart => _tree.root.position.fen != kInitialFEN;
 
+  /// Draw the book moves as arrows on the board.
+  bool _arrows = true;
+
+  /// Bumped on every move, so the phone's opening sheet follows the board.
+  final _rev = ValueNotifier(0);
+
   @override
   void initState() {
     super.initState();
     _path = widget.initialSans;
+  }
+
+  @override
+  void dispose() {
+    _rev.dispose();
+    super.dispose();
+  }
+
+  void _onPath(List<String> p) {
+    setState(() => _path = p);
+    _rev.value++;
+  }
+
+  Position get _position {
+    final r = replaySan(_path, start: _tree.root.position);
+    return r.isEmpty ? _tree.root.position : r.last.after;
+  }
+
+  BookLocation? _location(OpeningBook? book) {
+    if (book == null || _customStart) return null;
+    return book.locate(_path, _position);
+  }
+
+  Widget _openingPanel() {
+    final book = context.read<AppState>().book;
+    if (book == null) return const Center(child: CircularProgressIndicator());
+    return OpeningPanel(
+      book: book,
+      location:
+          _location(book) ??
+          BookLocation(
+            node: book.root,
+            inBook: false,
+            transposed: false,
+            bookPlies: 0,
+          ),
+      boardPlies: _path.length,
+      customStart: _customStart,
+      onPlayLine: (sans) {
+        final b = _boardKey.currentState;
+        if (b == null) return;
+        b.goToSans([..._path, ...sans]);
+      },
+      onGoTo: (sans) => _boardKey.currentState?.goToSans(sans),
+    );
+  }
+
+  Widget _phoneBar(OpeningBook? book, BookLocation? loc) {
+    final node = loc?.node;
+    final o = node == null || node.isRoot ? null : book!.openingAt(node);
+    final name = node?.name;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+      child: Row(
+        children: [
+          const Icon(Icons.account_tree_outlined, size: 18, color: bookBlue),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _customStart
+                  ? '自訂局面'
+                  : node == null || node.isRoot
+                  ? '起始局面：走一步看看是什麼開局'
+                  : [
+                      o?.zh ?? name?.family ?? '開局',
+                      if (name != null && name.name.contains(':'))
+                        variationPart(name.name),
+                      if (!loc!.inBook) '（已離開開局庫）',
+                    ].join(' · '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+          if (loc != null && loc.inBook && node!.children.isNotEmpty)
+            Text(
+              '${node.children.length} 種下一步',
+              style: const TextStyle(color: Palette.muted, fontSize: 12),
+            ),
+          const Icon(Icons.expand_less, color: Palette.muted),
+        ],
+      ),
+    );
   }
 
   void _reset([Position start = Chess.initial]) {
@@ -182,15 +279,29 @@ class _AnalysisPageState extends State<AnalysisPage> {
 
   @override
   Widget build(BuildContext context) {
-    final eco = context.watch<AppState>().eco;
-    final opening = _customStart
-        ? null
-        : eco?.identify(replaySan(_path)).opening;
+    final book = context.watch<AppState>().book;
+    final loc = _location(book);
+    final node = loc?.node;
+    final info = node == null || node.isRoot ? null : book!.openingAt(node);
+    final name = node?.name;
+    final title = _customStart
+        ? '自訂局面'
+        : name == null
+        ? (widget.openingMode ? '開局探索' : '分析棋盤')
+        : '${info?.zh ?? name.family}'
+              '${name.name.contains(':') ? ' · ${variationPart(name.name)}' : ''}';
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: !widget.embedded,
-        title: Text(opening?.name ?? (_customStart ? '自訂局面' : '分析棋盤')),
+        title: Text(title),
         actions: [
+          IconButton(
+            tooltip: _arrows ? '隱藏開局箭頭' : '顯示開局箭頭',
+            isSelected: _arrows,
+            icon: const Icon(Icons.call_split),
+            selectedIcon: const Icon(Icons.call_split, color: bookBlue),
+            onPressed: () => setState(() => _arrows = !_arrows),
+          ),
           IconButton(
             tooltip: '匯入 FEN 或 PGN',
             icon: const Icon(Icons.file_download_outlined),
@@ -228,7 +339,20 @@ class _AnalysisPageState extends State<AnalysisPage> {
         key: _boardKey,
         tree: _tree,
         startAtEnd: true,
-        onPathChanged: (p) => setState(() => _path = p),
+        orientation: widget.orientation,
+        onPathChanged: _onPath,
+        extraShapes: _arrows && loc != null && loc.inBook
+            ? bookArrows(loc.node)
+            : const {},
+        sideTab: SideTab(
+          label: '開局',
+          icon: Icons.account_tree_outlined,
+          builder: (_) => ValueListenableBuilder(
+            valueListenable: _rev,
+            builder: (_, _, _) => _openingPanel(),
+          ),
+          phoneBar: _phoneBar(book, loc),
+        ),
       ),
     );
   }

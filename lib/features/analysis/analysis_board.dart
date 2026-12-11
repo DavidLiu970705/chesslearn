@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:chessground/chessground.dart' show PieceWidget;
+import 'package:chessground/chessground.dart' show PieceWidget, Shape;
 import 'package:dartchess/dartchess.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/services.dart';
@@ -46,7 +46,15 @@ class AnalysisBoard extends StatefulWidget {
     this.blackName,
     this.whiteElo,
     this.blackElo,
+    this.sideTab,
+    this.extraShapes = const {},
   });
+
+  /// An extra tab in the side panel (on phones: a bar that opens a sheet).
+  final SideTab? sideTab;
+
+  /// Arrows and circles drawn on top of the board (besides the engine's).
+  final Set<Shape> extraShapes;
 
   final int? whiteElo;
   final int? blackElo;
@@ -86,6 +94,26 @@ class AnalysisBoard extends StatefulWidget {
   State<AnalysisBoard> createState() => AnalysisBoardState();
 }
 
+/// A page-supplied panel shown next to the board.
+class SideTab {
+  const SideTab({
+    required this.label,
+    required this.icon,
+    required this.builder,
+    this.phoneBar,
+  });
+
+  final String label;
+  final IconData icon;
+
+  /// Builds the panel; called again whenever the board's page rebuilds.
+  final WidgetBuilder builder;
+
+  /// Compact summary above the board on phones; tapping it opens [builder]
+  /// in a sheet.
+  final Widget? phoneBar;
+}
+
 class AnalysisBoardState extends State<AnalysisBoard> {
   late MoveNode _current;
   late Side _orientation = widget.orientation;
@@ -99,8 +127,27 @@ class AnalysisBoardState extends State<AnalysisBoard> {
   final _selectedKey = GlobalKey();
   late final AppState _app;
   late bool _showSummary = widget.summary != null;
+  late bool _showSide = widget.sideTab != null;
 
   MoveNode get current => _current;
+
+  /// Goes to the line [sans] from the start, adding moves that are not in
+  /// the tree yet. Stops at the first illegal move.
+  void goToSans(List<String> sans) {
+    var n = widget.tree.root;
+    for (final s in sans) {
+      final next = widget.tree.playSan(n, s);
+      if (next == null) break;
+      n = next;
+    }
+    goTo(n);
+  }
+
+  /// Plays [san] from the current position.
+  void playSan(String san) {
+    final n = widget.tree.playSan(_current, san);
+    if (n != null) goTo(n);
+  }
 
   @override
   void initState() {
@@ -427,7 +474,10 @@ class AnalysisBoardState extends State<AnalysisBoard> {
               ? null
               : moveClassColor(_annotation(_current)!.classification),
           onMove: _onBoardMove,
-          shapes: {if (best != null) bestMoveArrow(best)},
+          shapes: {
+            ...widget.extraShapes,
+            if (best != null) bestMoveArrow(best),
+          },
           maxSize: 900,
         ),
         if (onVariation)
@@ -559,9 +609,27 @@ class AnalysisBoardState extends State<AnalysisBoard> {
         ],
       );
     }
+    final side = widget.sideTab;
     return Column(
       children: [
         if (!hasReview) _engineStrip(compact: true),
+        if (side?.phoneBar != null)
+          Material(
+            color: Palette.slate,
+            child: InkWell(
+              onTap: () => showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                backgroundColor: Palette.slate,
+                showDragHandle: true,
+                builder: (ctx) => SizedBox(
+                  height: MediaQuery.sizeOf(ctx).height * 0.62,
+                  child: side.builder(ctx),
+                ),
+              ),
+              child: side!.phoneBar,
+            ),
+          ),
         // Fixed height, so a longer comment never pushes the board down.
         if (hasReview || onVariation)
           SizedBox(
@@ -1030,7 +1098,35 @@ class AnalysisBoardState extends State<AnalysisBoard> {
                 ),
               ),
             ),
-          if (showSummary) ...[
+          if (summary == null && widget.sideTab != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+              child: SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: [
+                    ButtonSegment(
+                      value: true,
+                      icon: Icon(widget.sideTab!.icon, size: 18),
+                      label: Text(widget.sideTab!.label),
+                    ),
+                    const ButtonSegment(
+                      value: false,
+                      icon: Icon(Icons.format_list_numbered, size: 18),
+                      label: Text('棋譜'),
+                    ),
+                  ],
+                  selected: {_showSide},
+                  onSelectionChanged: (v) =>
+                      setState(() => _showSide = v.first),
+                ),
+              ),
+            ),
+          if (summary == null && widget.sideTab != null && _showSide) ...[
+            if (wide) _engineStrip(compact: false),
+            fill(widget.sideTab!.builder(context), 480),
+          ] else if (showSummary) ...[
             if (wide)
               Expanded(
                 child: SingleChildScrollView(

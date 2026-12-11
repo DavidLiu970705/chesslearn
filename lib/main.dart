@@ -5,6 +5,7 @@ import 'app_state.dart';
 import 'features/analysis/analysis_page.dart';
 import 'features/engines/engines_page.dart';
 import 'features/games/games_page.dart';
+import 'features/openings/openings_page.dart';
 import 'features/settings/settings_page.dart';
 import 'ui/theme.dart';
 
@@ -40,6 +41,7 @@ class _Dest {
 
 const _dests = [
   _Dest('對局', Icons.history, GamesPage()),
+  _Dest('開局', Icons.account_tree_outlined, OpeningsPage()),
   _Dest('分析', Icons.biotech_outlined, AnalysisPage(embedded: true)),
   _Dest('引擎', Icons.memory, EnginesPage()),
   _Dest('設定', Icons.settings_outlined, SettingsPage()),
